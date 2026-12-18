@@ -109,9 +109,6 @@ struct AdminView: View {
                     if let e = model.errorText {
                         Text(e).font(Theme.label(13)).foregroundStyle(Theme.red)
                     }
-                    if isAdmin && !model.loading {
-                        BibleRecapAdminPanel().padding(.top, 12)
-                    }
                 }
                 .padding(20)
             }

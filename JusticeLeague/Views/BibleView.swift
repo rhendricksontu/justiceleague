@@ -335,7 +335,7 @@ struct BibleView: View {
         .sheet(isPresented: $showBrowser, onDismiss: { browserStart = nil }) {
             BibleBrowserView(initialChapter: browserStart).flyUpSheet()
         }
-        .sheet(isPresented: $showAdminDebug) { NavigationStack { AdminView() } }
+        .sheet(isPresented: $showAdminDebug) { ProfileView() }
         .sheet(item: $videoDay) { tapped in
             // Use the latest copy of the day (the first paint can come from a cache
             // saved before video ids existed).

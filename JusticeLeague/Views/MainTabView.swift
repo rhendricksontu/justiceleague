@@ -221,6 +221,7 @@ struct ProfileView: View {
         NavigationStack {
             ZStack {
                 Theme.background.ignoresSafeArea()
+                ScrollView {
                 VStack(spacing: 24) {
                     JoeWordmark(size: 34, tagline: "FOUNDING FATHER")
                         .padding(.top, 16)
@@ -271,12 +272,25 @@ struct ProfileView: View {
                     }
                     .buttonStyle(.plain)
 
-                    Spacer()
-                    Button("SIGN OUT") { Task { await app.signOut() } }
-                        .buttonStyle(JoeButtonStyle(tint: Theme.red, fg: Theme.onPrimary))
+                    // Admin maintenance for the Bible tab (re-link audio / videos).
+                    if app.currentMember?.isAdmin == true {
+                        BibleRecapAdminPanel()
+                    }
                 }
                 .padding(.horizontal, 20)
-                .padding(.bottom, 30)
+                .padding(.bottom, 20)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                // Sign Out stays at the bottom of the screen; the content above scrolls
+                // if it doesn't fit (the admin panel makes it taller).
+                .safeAreaInset(edge: .bottom) {
+                    Button("SIGN OUT") { Task { await app.signOut() } }
+                        .buttonStyle(JoeButtonStyle(tint: Theme.red, fg: Theme.onPrimary))
+                        .padding(.horizontal, 20)
+                        .padding(.top, 8)
+                        .padding(.bottom, 30)
+                        .background(Theme.background)
+                }
             }
             .sheet(isPresented: $showEdit) { EditProfileView().flyUpSheet() }
             .navigationBarTitleDisplayMode(.inline)
