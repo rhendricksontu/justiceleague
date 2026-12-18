@@ -64,6 +64,7 @@ struct MemoView: View {
     @Environment(AppState.self) private var app
     @State private var model = MemoModel()
     @State private var showNotFiled = false
+    @State private var showBible = false
     @State private var viewingMemo: ArmyMemo?
 
     private var meId: UUID? { app.currentMember?.id }
@@ -109,7 +110,13 @@ struct MemoView: View {
             .toolbar {
                 BareToolbarItem(.topBarLeading) { ProfileAvatarButton() }
                 ToolbarItem(placement: .principal) { StencilTitle("League Memos", size: 20) }
+                // Quick access to Scripture next to the prayer requests (same as the Bible tab).
+                BareToolbarItem(.topBarTrailing) {
+                    Button { showBible = true } label: { BarIcon("book.fill") }
+                        .accessibilityLabel("Open the Bible")
+                }
             }
+            .sheet(isPresented: $showBible) { BibleBrowserView().flyUpSheet() }
             .task { await model.load() }
             #if DEBUG
             .task {

@@ -127,6 +127,9 @@ final class BibleModel {
     // A past day that isn't checked off.
     func isMissed(_ d: BiblePlanDay) -> Bool { d.readingDate < todayKey && !myDone.contains(d.day) }
 
+    // No reading ahead: a day can be checked off once its date has arrived.
+    func isAvailable(_ d: BiblePlanDay) -> Bool { d.readingDate <= todayKey }
+
     // Checked off, but after its day (counts toward progress, not the streak).
     func isLate(_ d: BiblePlanDay) -> Bool {
         guard myDone.contains(d.day), let at = myCompletedAt[d.day] else { return false }
@@ -137,6 +140,8 @@ final class BibleModel {
     func toggle(_ day: Int) async {
         guard myId != nil else { return }
         let nowDone = !myDone.contains(day)
+        // Can't check off a day that hasn't arrived (un-checking is always allowed).
+        if nowDone, let d = days.first(where: { $0.day == day }), !isAvailable(d) { return }
         let at = BiblePlan.now()
         if nowDone { myDone.insert(day); myCompletedAt[day] = at }
         else { myDone.remove(day); myCompletedAt[day] = nil }
@@ -158,8 +163,16 @@ final class BibleModel {
                 else { try await BibleService.unmarkRead(day: p.day, memberId: myId, year: p.year) }
                 pending.removeFirst()
                 savePending()
+            } catch let e as PostgrestError where e.code == "42501" {
+                // Rejected by the server's rules (e.g. a day that hasn't arrived):
+                // drop it rather than let it block the queue.
+                pending.removeFirst()
+                savePending()
+                if let d = days.first(where: { $0.day == p.day }), p.done {
+                    myDone.remove(d.day); myCompletedAt[d.day] = nil
+                }
             } catch {
-                return
+                return   // offline or transient: keep it and retry later
             }
         }
     }
@@ -551,7 +564,9 @@ struct BibleView: View {
 
                 // Shown before launch too, for testing: check-offs made before Jan 1, 2027
                 // are cleared automatically at midnight (bible-clear-test-checkoffs).
-                MarkReadButton(done: done) { Task { await model.toggle(d.day) } }
+                MarkReadButton(done: done, availableOn: model.isAvailable(d) ? nil : d.shortDate) {
+                    Task { await model.toggle(d.day) }
+                }
             }
         }
         // Natural height only; never stretch to the scroll view's proposed height.
@@ -654,15 +669,24 @@ struct StatusPill: View {
 // the green used everywhere for "complete" (PICKED / FILED pills). Tap again to undo.
 struct MarkReadButton: View {
     let done: Bool
+    var availableOn: String? = nil   // set for a day that hasn't arrived: "Fri, Jan 1"
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            if done { Label("READ", systemImage: "checkmark") } else { Text("MARK AS READ") }
+        if !done, let availableOn {
+            // No reading ahead: disabled until the day arrives (same height as the others).
+            Button {} label: { Text("AVAILABLE \(availableOn.uppercased())") }
+                .buttonStyle(JoeButtonStyle(tint: Theme.surfaceHi, fg: Theme.textDim))
+                .disabled(true)
+                .accessibilityLabel("Mark as read, available \(availableOn)")
+        } else {
+            Button(action: action) {
+                if done { Label("READ", systemImage: "checkmark") } else { Text("MARK AS READ") }
+            }
+            .buttonStyle(done ? JoeButtonStyle(tint: Avatars.badgeGreen, fg: Theme.onPrimary) : JoeButtonStyle())
+            .accessibilityLabel(done ? "Read" : "Mark as read")
+            .accessibilityHint(done ? "Tap to mark as not read" : "")
         }
-        .buttonStyle(done ? JoeButtonStyle(tint: Avatars.badgeGreen, fg: Theme.onPrimary) : JoeButtonStyle())
-        .accessibilityLabel(done ? "Read" : "Mark as read")
-        .accessibilityHint(done ? "Tap to mark as not read" : "")
     }
 }
 
@@ -706,6 +730,7 @@ struct BibleDayRow: View {
     let day: BiblePlanDay
     let done: Bool
     var note: (text: String, color: Color)? = nil   // "Missed" / "Read late"
+    var locked = false                               // day hasn't arrived: can't check yet
     let onToggle: () -> Void
     let onRead: () -> Void
 
@@ -715,9 +740,12 @@ struct BibleDayRow: View {
                 Image(systemName: done ? "checkmark.square.fill" : "square")
                     .font(.system(size: 24))
                     .foregroundStyle(done ? Avatars.badgeGreen : Theme.textDim)
+                    .opacity(locked && !done ? 0.3 : 1)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(done ? "Mark day \(day.day) unread" : "Mark day \(day.day) read")
+            .disabled(locked && !done)
+            .accessibilityLabel(done ? "Mark day \(day.day) unread"
+                                : (locked ? "Day \(day.day), available \(day.shortDate)" : "Mark day \(day.day) read"))
 
             Button(action: onRead) {
                 HStack {
@@ -782,6 +810,7 @@ struct BiblePlanSheet: View {
                                         BibleDayRow(day: d, done: model.isDone(d.day),
                                                     note: model.isMissed(d) ? ("Missed", Theme.red)
                                                         : model.isLate(d) ? ("Read late", Theme.textDim) : nil,
+                                                    locked: !model.isAvailable(d),
                                                     onToggle: { Task { await model.toggle(d.day) } },
                                                     onRead: { readerDay = d })
                                             .padding(.vertical, 4)
@@ -888,7 +917,10 @@ struct BibleReaderView: View {
                         ProgressView().tint(Theme.cyan).frame(maxWidth: .infinity).padding(.top, 30)
                     }
 
-                    MarkReadButton(done: model.isDone(day.day)) { Task { await model.toggle(day.day) } }
+                    MarkReadButton(done: model.isDone(day.day),
+                                   availableOn: model.isAvailable(day) ? nil : day.shortDate) {
+                        Task { await model.toggle(day.day) }
+                    }
                         .padding(.top, 8)
                 }
                 .padding(20)
