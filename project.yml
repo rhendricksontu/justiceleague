@@ -25,7 +25,7 @@ targets:
       properties:
         CFBundleDisplayName: Justice League
         CFBundleShortVersionString: "1.12"
-        CFBundleVersion: "35"
+        CFBundleVersion: "36"
         UIAppFonts:
           - Anton-Regular.ttf
         UILaunchScreen:

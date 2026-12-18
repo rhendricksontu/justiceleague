@@ -1069,7 +1069,7 @@ struct BibleScripture: View {
         case "h":
             Text(b.s.map(\.t).joined().trimmingCharacters(in: .whitespaces))
                 .font(.system(size: 17, weight: .bold, design: .serif))
-                .foregroundStyle(Theme.ink)
+                .foregroundStyle(Theme.cyan)   // section headings in the app's blue
                 .padding(.top, 4)
         case "d":
             Text(b.s.map(\.t).joined().trimmingCharacters(in: .whitespaces))
