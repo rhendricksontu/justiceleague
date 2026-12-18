@@ -776,8 +776,16 @@ struct BiblePlanSheet: View {
     let model: BibleModel
     @Environment(\.dismiss) private var dismiss
     @State private var readerDay: BiblePlanDay?
-    @State private var expanded: Set<String> = []
-    @State private var didOpen = false
+    // Which months are open. Set before the first draw (current month, or January
+    // before the plan starts) so the opening state is never applied late.
+    @State private var expanded: Set<String>
+    @State private var didScroll = false
+
+    init(model: BibleModel) {
+        self.model = model
+        let start = model.featuredDay.map { Self.month(of: $0) } ?? ""
+        _expanded = State(initialValue: start.isEmpty ? [] : [start])
+    }
 
     private static let monthFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -802,23 +810,24 @@ struct BiblePlanSheet: View {
         NavigationStack {
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 10, pinnedViews: [.sectionHeaders]) {
+                    // A plain (non-lazy) stack: each month is a header with its days
+                    // below when open. Lazy stacks with pinned section headers can
+                    // misroute taps on a pinned header and show stale rows after a
+                    // toggle, which is what made months open and close unreliably.
+                    VStack(alignment: .leading, spacing: 10) {
                         ForEach(months, id: \.title) { m in
-                            Section {
-                                if expanded.contains(m.title) {
-                                    ForEach(m.days) { d in
-                                        BibleDayRow(day: d, done: model.isDone(d.day),
-                                                    note: model.isMissed(d) ? ("Missed", Theme.red)
-                                                        : model.isLate(d) ? ("Read late", Theme.textDim) : nil,
-                                                    locked: !model.isAvailable(d),
-                                                    onToggle: { Task { await model.toggle(d.day) } },
-                                                    onRead: { readerDay = d })
-                                            .padding(.vertical, 4)
-                                            .id(d.day)
-                                    }
+                            monthHeader(m.title, days: m.days)
+                            if expanded.contains(m.title) {
+                                ForEach(m.days) { d in
+                                    BibleDayRow(day: d, done: model.isDone(d.day),
+                                                note: model.isMissed(d) ? ("Missed", Theme.red)
+                                                    : model.isLate(d) ? ("Read late", Theme.textDim) : nil,
+                                                locked: !model.isAvailable(d),
+                                                onToggle: { Task { await model.toggle(d.day) } },
+                                                onRead: { readerDay = d })
+                                        .padding(.vertical, 4)
+                                        .id(d.day)
                                 }
-                            } header: {
-                                monthHeader(m.title, days: m.days)
                             }
                         }
                     }
@@ -827,16 +836,26 @@ struct BiblePlanSheet: View {
                 }
                 .background(Theme.background)
                 .onAppear {
-                    // Open on the current month (January before the plan starts), at today.
-                    guard !didOpen else { return }
-                    didOpen = true
-                    guard let today = model.featuredDay else { return }
-                    expanded = [Self.month(of: today)]
+                    // Land on today's reading (January's Day 1 before the plan starts).
+                    guard !didScroll, let today = model.featuredDay else { return }
+                    didScroll = true
                     Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(150))
                         proxy.scrollTo(today.day, anchor: .center)
                     }
                 }
+                #if DEBUG
+                // Dev check: PLAN_TOGGLE=January,February taps those headers in order.
+                .task {
+                    guard let s = ProcessInfo.processInfo.environment["PLAN_TOGGLE"] else { return }
+                    for title in s.split(separator: ",").map(String.init) {
+                        try? await Task.sleep(for: .milliseconds(1200))
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            if expanded.contains(title) { expanded.remove(title) } else { expanded.insert(title) }
+                        }
+                    }
+                }
+                #endif
             }
             .navigationTitle("Reading Plan")
             .navigationBarTitleDisplayMode(.inline)
@@ -876,7 +895,7 @@ struct BiblePlanSheet: View {
         }
         .buttonStyle(.plain)
         .padding(.vertical, 2)
-        .background(Theme.background)   // keeps the pinned header opaque over rows
+        .background(Theme.background)
         .accessibilityLabel("\(title), \(read) of \(days.count) read")
         .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
         .accessibilityHint(isOpen ? "Collapses the month" : "Expands the month")
