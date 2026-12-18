@@ -54,3 +54,21 @@ struct FlowLayout: Layout {
         }
     }
 }
+
+// The small bar at the top of a sheet. Dragging the sheet down still closes it, and
+// tapping the bar closes it too (iOS's own grab handle only changes the sheet's height).
+struct SheetGrabber: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Capsule()
+            .fill(Theme.line)
+            .frame(width: 40, height: 5)
+            .frame(width: 120, height: 28)     // a generous target around the small bar
+            .contentShape(Rectangle())
+            .onTapGesture { dismiss() }
+            .accessibilityElement()
+            .accessibilityLabel("Close")
+            .accessibilityAddTraits(.isButton)
+    }
+}

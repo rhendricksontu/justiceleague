@@ -13,6 +13,7 @@ final class RecapAudioPlayer {
 
     struct Item: Equatable {
         let day: Int
+        let date: String        // "Fri, Jan 1"
         let passages: String
         let audioURL: URL
     }

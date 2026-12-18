@@ -7,27 +7,31 @@ struct RecapPlayerView: View {
     @State private var scrubbing: Double?
 
     var body: some View {
-        VStack(spacing: 22) {
-            Capsule().fill(Theme.line).frame(width: 40, height: 5).padding(.top, 10)
+        VStack(spacing: 18) {
+            SheetGrabber()
 
             if let item = player.item {
+                // Centered under the handle, the same as the top of the plan reader.
+                HStack(spacing: 8) {
+                    Text("Day \(item.day)").font(Theme.label(16, weight: .bold)).foregroundStyle(Theme.ink)
+                    Text(item.date).font(Theme.label(16, weight: .regular)).foregroundStyle(Theme.textDim)
+                }
+                .padding(.top, -12)
+
                 VStack(spacing: 10) {
                     Image(systemName: "headphones")
-                        .font(.system(size: 54, weight: .bold))
+                        .font(.system(size: 48, weight: .bold))
                         .foregroundStyle(.white)
-                        .frame(width: 132, height: 132)
+                        .frame(width: 112, height: 112)
                         .background(RoundedRectangle(cornerRadius: 24).fill(Theme.ink))
                     Text("THE BIBLE RECAP")
                         .font(Theme.label(12, weight: .bold)).tracking(1.5)
-                        .foregroundStyle(Theme.cyan)
+                        .foregroundStyle(.black)
                         .padding(.top, 6)
-                    Text("Day \(item.day)")
-                        .font(Theme.stencil(30)).foregroundStyle(Theme.ink)
                     Text(item.passages)
-                        .font(Theme.label(17, weight: .bold)).foregroundStyle(.black)
+                        .font(Theme.label(17, weight: .bold)).foregroundStyle(Theme.cyan)
                         .multilineTextAlignment(.center)
                 }
-                .padding(.top, 8)
 
                 // Scrubber
                 VStack(spacing: 6) {

@@ -1,5 +1,6 @@
 import SwiftUI
 import Supabase
+import Combine
 
 // Win/loss/push colors, on-theme (military green for a cover, cherry red for a miss).
 private extension Theme {

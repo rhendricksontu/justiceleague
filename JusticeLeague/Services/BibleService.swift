@@ -363,6 +363,16 @@ enum BibleService {
     }
 
     #if DEBUG
+    // Dev: list the audio Bibles available on the API.Bible key.
+    static func debugAudioBibles() async -> String {
+        struct Req: Encodable { let action = "audioBibles" }
+        do {
+            let data: Data = try await db.functions.invoke(
+                "bible-text", options: FunctionInvokeOptions(body: Req())) { d, _ in d }
+            return String(data: data, encoding: .utf8) ?? ""
+        } catch { return "{\"error\":\"\(error)\"}" }
+    }
+
     // Dev: run the sync functions (dry run or apply) and return their raw JSON.
     static func debugAudioSync(dryRun: Bool) async -> String {
         struct Req: Encodable { let dryRun: Bool }

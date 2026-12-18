@@ -271,6 +271,9 @@ struct BibleView: View {
                 browserStart = BibleCanon.locate(s) != nil ? s : nil
                 showBrowser = true
             }
+            if ProcessInfo.processInfo.environment["BIBLE_AUDIO_LIST"] != nil {
+                print("AUDIO_LIST_BEGIN\(await BibleService.debugAudioBibles())AUDIO_LIST_END")
+            }
             if ProcessInfo.processInfo.environment["BIBLE_ADMIN_TEST"] != nil {
                 let a = try? await BibleService.refreshRecapAudio()
                 let v = try? await BibleService.refreshRecapVideos()
@@ -343,6 +346,7 @@ struct BibleView: View {
             if let id = d.videoId {
                 RecapVideoView(day: d, videoId: id)
                     .presentationDetents([.fraction(0.58), .large])
+                    .presentationDragIndicator(.hidden)   // it draws its own, which closes on tap
             } else {
                 RecapVideoUnavailable(day: d)
             }
@@ -401,10 +405,8 @@ struct BibleView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("THE BIBLE RECAP 2027").font(Theme.label(12, weight: .bold)).tracking(1.5)
                     .foregroundStyle(Theme.cyan)
-                Text(n == 1 ? "Starts tomorrow" : "Starts in \(n) days")
+                Text(n == 1 ? "Starts Tomorrow" : "Starts in \(n) Days")
                     .font(Theme.stencil(28)).foregroundStyle(.white)
-                Text("Friday, January 1. The whole Bible in chronological order, one day at a time.")
-                    .font(Theme.label(14, weight: .regular)).foregroundStyle(.white.opacity(0.85))
             }
         }
     }
@@ -484,7 +486,7 @@ struct BibleView: View {
         let url = RecapAudioDownloads.localFile(day: d.day)
         let remote = url == nil ? await RecapListen.remoteURL(for: d) : nil
         if let play = url ?? remote {
-            RecapAudioPlayer.shared.open(.init(day: d.day, passages: d.passages, audioURL: play))
+            RecapAudioPlayer.shared.open(.init(day: d.day, date: d.shortDate, passages: d.passages, audioURL: play))
         } else if !d.recapReleased {
             listenNotice = ListenNotice(
                 title: "Not Out Yet",
@@ -515,7 +517,7 @@ struct BibleView: View {
     private func dayCard(_ d: BiblePlanDay) -> some View {
         let done = model.isDone(d.day)
         let isToday = d.readingDate == model.todayKey
-        let dateLabel = isToday ? "Today" : (!model.started && d.day == 1 ? "Starts \(d.shortDate)" : d.shortDate)
+        let dateLabel = isToday ? "Today, \(d.shortDate)" : (!model.started && d.day == 1 ? "Starts \(d.shortDate)" : d.shortDate)
         return FieldPanel {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 8) {
@@ -772,18 +774,25 @@ struct BibleDayRow: View {
 
 // MARK: - Full plan
 
+// Two ways in: the "Full Plan" button (tapping a day opens it), or the
+// day and date at the top of the reader (picker mode: no buttons, swipe down to close,
+// the day being read is highlighted, and tapping a day switches the reader to it).
 struct BiblePlanSheet: View {
     let model: BibleModel
-    @Environment(\.dismiss) private var dismiss
+    var current: Int? = nil                         // day open in the reader (picker mode)
+    var onPick: ((BiblePlanDay) -> Void)? = nil     // set = picker mode
     @State private var readerDay: BiblePlanDay?
     // Which months are open. Set before the first draw (current month, or January
     // before the plan starts) so the opening state is never applied late.
     @State private var expanded: Set<String>
     @State private var didScroll = false
 
-    init(model: BibleModel) {
+    init(model: BibleModel, current: Int? = nil, onPick: ((BiblePlanDay) -> Void)? = nil) {
         self.model = model
-        let start = model.featuredDay.map { Self.month(of: $0) } ?? ""
+        self.current = current
+        self.onPick = onPick
+        let focus = current.flatMap { c in model.days.first { $0.day == c } } ?? model.featuredDay
+        let start = focus.map { Self.month(of: $0) } ?? ""
         _expanded = State(initialValue: start.isEmpty ? [] : [start])
     }
 
@@ -824,8 +833,14 @@ struct BiblePlanSheet: View {
                                                     : model.isLate(d) ? ("Read late", Theme.textDim) : nil,
                                                 locked: !model.isAvailable(d),
                                                 onToggle: { Task { await model.toggle(d.day) } },
-                                                onRead: { readerDay = d })
+                                                onRead: {
+                                                    if let onPick { onPick(d) } else { readerDay = d }
+                                                })
                                         .padding(.vertical, 4)
+                                        .padding(.horizontal, 8)
+                                        .background(RoundedRectangle(cornerRadius: 10)
+                                            .fill(d.day == current ? Theme.cyan.opacity(0.12) : .clear))
+                                        .padding(.horizontal, -8)
                                         .id(d.day)
                                 }
                             }
@@ -836,12 +851,13 @@ struct BiblePlanSheet: View {
                 }
                 .background(Theme.background)
                 .onAppear {
-                    // Land on today's reading (January's Day 1 before the plan starts).
-                    guard !didScroll, let today = model.featuredDay else { return }
+                    // Land on the day being read, else today's reading
+                    // (January's Day 1 before the plan starts).
+                    guard !didScroll, let target = current ?? model.featuredDay?.day else { return }
                     didScroll = true
                     Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(150))
-                        proxy.scrollTo(today.day, anchor: .center)
+                        proxy.scrollTo(target, anchor: .center)
                     }
                 }
                 #if DEBUG
@@ -859,11 +875,11 @@ struct BiblePlanSheet: View {
             }
             .navigationTitle("Reading Plan")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
         }
-        .sheet(item: $readerDay) { d in BibleReaderView(model: model, day: d).flyUpSheet() }
+        // Opened from the plan, the reader's title just returns here.
+        .sheet(item: $readerDay) { d in
+            BibleReaderView(model: model, day: d, onPlan: { readerDay = nil }).flyUpSheet()
+        }
     }
 
     // Tappable month header: name, days read this month, and a chevron.
@@ -906,27 +922,28 @@ struct BiblePlanSheet: View {
 
 struct BibleReaderView: View {
     let model: BibleModel
-    let day: BiblePlanDay
-    @Environment(\.dismiss) private var dismiss
+    @State private var day: BiblePlanDay
+    // The day and date in the top bar opens the full plan as a picker. When the reader was
+    // itself opened from the full plan, it just goes back there instead (onPlan).
+    var onPlan: (() -> Void)? = nil
+    @State private var showPlan = false
     @State private var text: BibleTextResponse?
     @State private var failed = false
+
+    init(model: BibleModel, day: BiblePlanDay, onPlan: (() -> Void)? = nil) {
+        self.model = model
+        _day = State(initialValue: day)
+        self.onPlan = onPlan
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 12) {
-                            Text("DAY \(day.day)")
-                            Text(day.shortDate.uppercased())
-                        }
-                        .font(Theme.label(12, weight: .bold)).tracking(1.5)
-                        .foregroundStyle(Theme.textDim)
-                        Text(day.passages).font(Theme.label(24, weight: .bold)).foregroundStyle(.black)
-                    }
+                    Text(day.passages).font(Theme.label(24, weight: .bold)).foregroundStyle(Theme.cyan)
 
                     if let text {
-                        BibleScripture(text: text)
+                        BibleScripture(text: text, showFooter: false)
                     } else if failed {
                         Text("Couldn't load the Scripture text right now. You can still listen to or watch today's Recap, or read along in your own Bible.")
                             .font(Theme.label(15, weight: .regular)).foregroundStyle(Theme.textDim)
@@ -941,19 +958,59 @@ struct BibleReaderView: View {
                         Task { await model.toggle(day.day) }
                     }
                         .padding(.top, 8)
+
+                    if let text { BibleCopyrightFooter(copyright: text.copyright) }
                 }
-                .padding(20)
+                // Passages sit right under the top bar; swipe the sheet down to close.
+                .padding(.horizontal, 20)
+                .padding(.bottom, 20)
+                .padding(.top, 4)
             }
+            .id(day.day)   // a newly picked day starts at the top
             .background(Theme.background)
+            .navigationTitle("Day \(day.day), \(day.shortDate)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .principal) {
+                    Button { if let onPlan { onPlan() } else { showPlan = true } } label: {
+                        HStack(spacing: 8) {
+                            Text("Day \(day.day)").font(Theme.label(16, weight: .bold))
+                            Text(day.shortDate).font(Theme.label(16, weight: .regular))
+                                .foregroundStyle(Theme.textDim)
+                            Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
+                        }
+                        .foregroundStyle(Theme.ink)
+                    }
+                    .accessibilityLabel("Day \(day.day), \(day.shortDate). Open the full reading plan")
+                }
             }
         }
-        .task { await load() }
+        .sheet(isPresented: $showPlan) {
+            BiblePlanSheet(model: model, current: day.day) { picked in
+                day = picked
+                showPlan = false
+            }
+            // Same as the Bible's book and chapter picker: 95% height, swipe down to close.
+            .presentationDetents([.fraction(0.95)])
+            .presentationDragIndicator(.visible)
+            .presentationContentInteraction(.scrolls)
+        }
+        .task(id: day.day) { await load() }
+        #if DEBUG
+        .task {   // Dev check: PLAN_PICKER=5 opens the plan from the top bar, then picks Day 5.
+            guard let s = ProcessInfo.processInfo.environment["PLAN_PICKER"] else { return }
+            try? await Task.sleep(for: .seconds(2))
+            showPlan = true
+            guard let n = Int(s), let d = model.days.first(where: { $0.day == n }) else { return }
+            try? await Task.sleep(for: .seconds(5))
+            day = d
+            showPlan = false
+        }
+        #endif
     }
 
     private func load() async {
+        text = nil
         failed = false
         do { text = try await BibleService.text(chapters: day.chapters) }
         catch { failed = true }
@@ -966,11 +1023,12 @@ struct BibleReaderView: View {
 struct BibleScripture: View {
     let text: BibleTextResponse
     var showChapterTitles = true
+    var showFooter = true     // the plan reader puts the footer below its Mark as Read button
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             ForEach(text.chapters) { ch in chapterView(ch) }
-            copyrightFooter(text.copyright)
+            if showFooter { BibleCopyrightFooter(copyright: text.copyright) }
         }
     }
 
@@ -1051,20 +1109,26 @@ struct BibleScripture: View {
         }
         return out
     }
+}
 
-    // API.Bible requires the copyright notice alongside the text, and (on the free
-    // plan) a visible citation linking to api.bible.
-    private func copyrightFooter(_ copyright: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+// API.Bible requires the copyright notice alongside the text, and (on the free
+// plan) a visible citation linking to api.bible.
+struct BibleCopyrightFooter: View {
+    let copyright: String
+
+    var body: some View {
+        VStack(alignment: .center, spacing: 6) {
             Divider().overlay(Theme.line)
             if !copyright.isEmpty {
                 Text(copyright).font(Theme.label(11, weight: .regular)).foregroundStyle(Theme.textDim)
+                    .multilineTextAlignment(.center)
             }
             if let url = URL(string: "https://api.bible") {
                 Link("Scripture text provided by API.Bible", destination: url)
                     .font(Theme.label(11, weight: .bold)).foregroundStyle(Theme.cyan)
             }
         }
+        .frame(maxWidth: .infinity)
         .padding(.top, 8)
     }
 }

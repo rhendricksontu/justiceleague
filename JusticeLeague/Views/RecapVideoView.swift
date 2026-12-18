@@ -6,34 +6,35 @@ import WebKit
 struct RecapVideoView: View {
     let day: BiblePlanDay
     let videoId: String
-    @Environment(\.dismiss) private var dismiss
 
+    // No buttons: swipe the sheet down, or tap the grab handle, to close.
     var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                YouTubeEmbed(videoId: videoId)
-                    .aspectRatio(16 / 9, contentMode: .fit)
-                    .background(Color.black)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+        VStack(alignment: .leading, spacing: 16) {
+            SheetGrabber().frame(maxWidth: .infinity).padding(.bottom, -6)
+            // Centered under the handle, the same as the top of the plan reader.
+            HStack(spacing: 8) {
+                Text("Day \(day.day)").font(Theme.label(16, weight: .bold)).foregroundStyle(Theme.ink)
+                Text(day.shortDate).font(Theme.label(16, weight: .regular)).foregroundStyle(Theme.textDim)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, -10)
+            YouTubeEmbed(videoId: videoId)
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .background(Color.black)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("THE BIBLE RECAP")
-                        .font(Theme.label(12, weight: .bold)).tracking(1.5)
-                        .foregroundStyle(Theme.cyan)
-                    Text("Day \(day.day)")
-                        .font(Theme.stencil(28)).foregroundStyle(Theme.ink)
-                    Text(day.passages)
-                        .font(Theme.label(17, weight: .bold)).foregroundStyle(.black)
-                }
-                Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("THE BIBLE RECAP")
+                    .font(Theme.label(12, weight: .bold)).tracking(1.5)
+                    .foregroundStyle(.black)
+                Text(day.passages)
+                    .font(Theme.label(17, weight: .bold)).foregroundStyle(Theme.cyan)
             }
-            .padding(20)
-            .background(Theme.background.ignoresSafeArea())
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 20)
+        .background(Theme.background.ignoresSafeArea())
         // One thing at a time: starting the video pauses the podcast.
         .onAppear { RecapAudioPlayer.shared.pause() }
     }
@@ -77,6 +78,7 @@ private struct YouTubeEmbed: UIViewRepresentable {
         config.allowsPictureInPictureMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         let web = WKWebView(frame: .zero, configuration: config)
+        context.coordinator.web = web
         web.isOpaque = false
         web.backgroundColor = .black
         web.scrollView.isScrollEnabled = false
@@ -86,8 +88,29 @@ private struct YouTubeEmbed: UIViewRepresentable {
 
     func updateUIView(_ web: WKWebView, context: Context) {}
 
-    static func dismantleUIView(_ web: WKWebView, coordinator: ()) {
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    static func dismantleUIView(_ web: WKWebView, coordinator: Coordinator) {
         web.loadHTMLString("", baseURL: nil)   // stop audio when the sheet closes
+    }
+
+    // Leaving the app (a text comes in, switching apps, locking the phone) pauses the
+    // video so it's right where they left off when they come back. Without this, the
+    // app's background audio (needed for the podcast) could keep the video talking.
+    @MainActor final class Coordinator: NSObject {
+        weak var web: WKWebView?
+
+        override init() {
+            super.init()
+            // Selector-based, so iOS drops the observer automatically with the coordinator.
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(appDidEnterBackground),
+                name: UIApplication.didEnterBackgroundNotification, object: nil)
+        }
+
+        @objc private func appDidEnterBackground() {
+            web?.pauseAllMediaPlayback()
+        }
     }
 
     private func load(_ web: WKWebView) {

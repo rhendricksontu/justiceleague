@@ -133,6 +133,19 @@ Deno.serve(async (req) => {
     }
   }
 
+  // Setup helper: list English audio Bibles available to this key (metadata only).
+  if (body?.action === "audioBibles") {
+    try {
+      const r = await apiGet("/audio-bibles?language=eng");
+      const list = (r?.data ?? []).map((b: Node) => ({
+        id: b.id, abbreviation: b.abbreviation, name: b.name, dblId: b.dblId,
+      }));
+      return json({ audioBibles: list });
+    } catch (e) {
+      return json({ error: "upstream", detail: String(e) }, 502);
+    }
+  }
+
   if (!BIBLE_ID) return json({ error: "not_configured", detail: "API_BIBLE_BIBLE_ID not set" }, 503);
 
   const ids: string[] = Array.isArray(body?.chapters) ? body.chapters.map(String) : [];

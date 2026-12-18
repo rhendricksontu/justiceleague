@@ -49,6 +49,9 @@ enum BibleCanon {
 
     static func book(_ code: String) -> BibleBook? { books.first { $0.code == code } }
 
+    // Every chapter in order (GEN.1 … REV.22), for paging through the Bible.
+    static let allChapterIds: [String] = books.flatMap { b in (1...b.chapters).map { "\(b.code).\($0)" } }
+
     // "JHN.3" → (John, 3), validated against the chapter count.
     static func locate(_ chapterId: String) -> (book: BibleBook, chapter: Int)? {
         let parts = chapterId.split(separator: ".")
@@ -75,112 +78,74 @@ enum BibleCanon {
         guard let i = books.firstIndex(of: b), i + 1 < books.count else { return nil }
         return "\(books[i + 1].code).1"
     }
-
-    // Book names matching a search ("rom", "1 cor", "song").
-    static func search(_ query: String) -> [BibleBook] {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !q.isEmpty else { return books }
-        return books.filter { $0.name.lowercased().contains(q) || $0.code.lowercased() == q }
-    }
-
-    // "John 3", "rom 8", "1 cor 13", "ps 23" → a chapter id to jump straight to.
-    static func jump(_ query: String) -> String? {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        guard let r = q.range(of: #"^(.+?)\s+(\d{1,3})$"#, options: .regularExpression) else { return nil }
-        let s = String(q[r])
-        guard let space = s.lastIndex(of: " "), let n = Int(s[s.index(after: space)...]) else { return nil }
-        let name = s[..<space].trimmingCharacters(in: .whitespaces)
-        guard let b = books.first(where: { $0.name.lowercased().hasPrefix(name) })
-                ?? books.first(where: { $0.name.lowercased().contains(name) }),
-              (1...b.chapters).contains(n) else { return nil }
-        return "\(b.code).\(n)"
-    }
 }
 
 // MARK: - Browser
 
+// Opens straight to the chapter you were last reading (Genesis 1 the first time).
+// The chapter title in the top bar brings up the book and chapter list.
 struct BibleBrowserView: View {
     var initialChapter: String? = nil
-    @Environment(\.dismiss) private var dismiss
     @AppStorage("bible.lastChapter") private var lastChapter = ""
-    @State private var path: [Route] = []
-    @State private var query = ""
-    @State private var otOpen = false
-    @State private var ntOpen = false
 
-    enum Route: Hashable {
-        case book(String)       // book code
-        case chapter(String)    // chapter id
+    var body: some View {
+        NavigationStack {
+            BibleChapterReader(chapterId: startChapter)
+        }
+    }
+
+    private var startChapter: String {
+        if let id = initialChapter, BibleCanon.locate(id) != nil { return id }
+        if BibleCanon.locate(lastChapter) != nil { return lastChapter }
+        return "GEN.1"
+    }
+}
+
+// MARK: - Book and chapter list
+
+// Books and chapters in one place: tap a book and its chapter numbers open right under
+// it; tap a number to read. Opens from the chapter title in the reader.
+struct BibleBookList: View {
+    var current: String? = nil        // chapter being read: its book starts open, its number highlighted
+    let onPick: (String) -> Void
+
+    @State private var otOpen: Bool
+    @State private var ntOpen: Bool
+    @State private var openBook: String?
+    private let columns = [GridItem(.adaptive(minimum: 48), spacing: 8)]
+
+    init(current: String? = nil, onPick: @escaping (String) -> Void) {
+        self.current = current
+        self.onPick = onPick
+        let book = current.flatMap { BibleCanon.locate($0)?.book }
+        _otOpen = State(initialValue: book.map { !$0.isNT } ?? false)
+        _ntOpen = State(initialValue: book?.isNT ?? false)
+        _openBook = State(initialValue: book?.code)
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        ScrollViewReader { proxy in
             List {
-                if let id = BibleCanon.jump(query) {
-                    Section {
-                        NavigationLink(value: Route.chapter(id)) {
-                            Label("Go to \(BibleCanon.title(id))", systemImage: "arrow.right.circle.fill")
-                                .font(Theme.label(16, weight: .bold)).foregroundStyle(Theme.cyan)
-                        }
-                    }
-                } else if query.isEmpty, BibleCanon.locate(lastChapter) != nil {
-                    Section {
-                        NavigationLink(value: Route.chapter(lastChapter)) {
-                            Label("Continue: \(BibleCanon.title(lastChapter))", systemImage: "bookmark.fill")
-                                .font(Theme.label(16, weight: .bold)).foregroundStyle(Theme.cyan)
-                        }
-                    }
+                let ot = BibleCanon.books.filter { !$0.isNT }, nt = BibleCanon.books.filter(\.isNT)
+                Section {
+                    if otOpen { ForEach(ot) { bookRow($0) } }
+                } header: {
+                    testamentHeader("Old Testament", books: ot.count, isOpen: otOpen) { otOpen.toggle() }
                 }
-
-                let matches = BibleCanon.search(BibleCanon.jump(query) == nil ? query : "")
-                let ot = matches.filter { !$0.isNT }, nt = matches.filter(\.isNT)
-                // Collapsed by default; searching opens both so matches are never hidden.
-                let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
-                if !ot.isEmpty {
-                    Section {
-                        if searching || otOpen { ForEach(ot) { bookRow($0) } }
-                    } header: {
-                        testamentHeader("Old Testament", books: ot.count, isOpen: searching || otOpen) {
-                            otOpen.toggle()
-                        }
-                    }
-                }
-                if !nt.isEmpty {
-                    Section {
-                        if searching || ntOpen { ForEach(nt) { bookRow($0) } }
-                    } header: {
-                        testamentHeader("New Testament", books: nt.count, isOpen: searching || ntOpen) {
-                            ntOpen.toggle()
-                        }
-                    }
-                }
-                if matches.isEmpty && BibleCanon.jump(query) == nil {
-                    Text("No book matches \"\(query)\".")
-                        .font(Theme.label(14, weight: .regular)).foregroundStyle(Theme.textDim)
+                Section {
+                    if ntOpen { ForEach(nt) { bookRow($0) } }
+                } header: {
+                    testamentHeader("New Testament", books: nt.count, isOpen: ntOpen) { ntOpen.toggle() }
                 }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
-                        prompt: "Book, or e.g. John 3")
-            .autocorrectionDisabled()
-            .textInputAutocapitalization(.never)
-            .navigationTitle("Bible")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            .task {
+                // Picking from the reader: start at the book being read.
+                guard let b = openBook else { return }
+                try? await Task.sleep(for: .milliseconds(80))
+                proxy.scrollTo(b, anchor: .top)
             }
-            .navigationDestination(for: Route.self) { route in
-                switch route {
-                case .book(let code):
-                    if let b = BibleCanon.book(code) { BibleChapterGrid(book: b) }
-                case .chapter(let id):
-                    BibleChapterReader(chapterId: id)
-                }
-            }
-        }
-        .onAppear {
-            if let id = initialChapter, BibleCanon.locate(id) != nil, path.isEmpty { path = [.chapter(id)] }
         }
     }
 
@@ -211,131 +176,165 @@ struct BibleBrowserView: View {
         .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
     }
 
-    // One-chapter books (Obadiah, Philemon, 2–3 John, Jude) open straight to the text.
-    private func bookRow(_ b: BibleBook) -> some View {
-        NavigationLink(value: b.chapters == 1 ? Route.chapter("\(b.code).1") : Route.book(b.code)) {
+    // A book row; tapping it opens its chapter numbers underneath. One-chapter books
+    // (Obadiah, Philemon, 2 and 3 John, Jude) open straight to the text.
+    @ViewBuilder private func bookRow(_ b: BibleBook) -> some View {
+        let isOpen = openBook == b.code
+        Button {
+            if b.chapters == 1 { onPick("\(b.code).1") }
+            else { withAnimation(.easeInOut(duration: 0.2)) { openBook = isOpen ? nil : b.code } }
+        } label: {
             HStack {
                 Text(b.name).font(Theme.label(16, weight: .bold)).foregroundStyle(.black)
                 Spacer()
                 Text(b.chapters == 1 ? "1 chapter" : "\(b.chapters) chapters")
                     .font(Theme.label(12, weight: .regular)).foregroundStyle(Theme.textDim)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Theme.textDim)
+                    .rotationEffect(.degrees(isOpen ? 90 : 0))
             }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .id(b.code)
+        .accessibilityValue(b.chapters == 1 ? "" : (isOpen ? "Expanded" : "Collapsed"))
+
+        if isOpen {
+            LazyVGrid(columns: columns, spacing: 8) {
+                ForEach(1...b.chapters, id: \.self) { n in chapterCell(b, n) }
+            }
+            .padding(.vertical, 4)
         }
     }
-}
 
-// MARK: - Chapter grid
-
-struct BibleChapterGrid: View {
-    let book: BibleBook
-    private let columns = [GridItem(.adaptive(minimum: 54), spacing: 10)]
-
-    var body: some View {
-        ScrollView {
-            LazyVGrid(columns: columns, spacing: 10) {
-                ForEach(1...book.chapters, id: \.self) { n in
-                    NavigationLink(value: BibleBrowserView.Route.chapter("\(book.code).\(n)")) {
-                        Text("\(n)")
-                            .font(Theme.label(17, weight: .bold))
-                            .foregroundStyle(.black)
-                            .frame(maxWidth: .infinity, minHeight: 50)
-                            .background(Theme.surface)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(book.title(n))
-                }
-            }
-            .padding(20)
+    private func chapterCell(_ b: BibleBook, _ n: Int) -> some View {
+        let id = "\(b.code).\(n)"
+        let isCurrent = id == current
+        return Button { onPick(id) } label: {
+            Text("\(n)")
+                .font(Theme.label(16, weight: .bold))
+                .foregroundStyle(isCurrent ? .white : .black)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(isCurrent ? Theme.cyan : Theme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(isCurrent ? Theme.cyan : Theme.line, lineWidth: 1))
         }
-        .background(Theme.background)
-        .navigationTitle(book.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .buttonStyle(.plain)
+        .accessibilityLabel(b.title(n))
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
 }
 
 // MARK: - Chapter reader
 
+// Pages through chapters like a book: swipe left for the next chapter, right for the
+// previous one.
+//
+// No back arrow here: with pages that swipe sideways, a "<" reads as "previous chapter".
+// The chapter title opens the book and chapter list. Swipe the sheet down to close the Bible.
 struct BibleChapterReader: View {
     @State var chapterId: String
     @AppStorage("bible.lastChapter") private var lastChapter = ""
+    @State private var showPicker = false
+
+    var body: some View {
+        TabView(selection: $chapterId) {
+            ForEach(BibleCanon.allChapterIds, id: \.self) { id in
+                BibleChapterPage(chapterId: id)
+                    .tag(id)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .background(Theme.background)
+        .navigationTitle(BibleCanon.title(chapterId))
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Button { showPicker = true } label: {
+                    HStack(spacing: 4) {
+                        Text(BibleCanon.title(chapterId))
+                            .font(Theme.label(16, weight: .bold))
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 11, weight: .bold))
+                    }
+                    .foregroundStyle(Theme.ink)
+                }
+                .accessibilityLabel("\(BibleCanon.title(chapterId)), choose book and chapter")
+            }
+        }
+        .sheet(isPresented: $showPicker) {
+            NavigationStack {
+                BibleBookList(current: chapterId) { id in
+                    chapterId = id
+                    showPicker = false
+                }
+                .navigationTitle("Books")
+                .navigationBarTitleDisplayMode(.inline)
+            }
+            // 95% height, no buttons: swipe down to close.
+            .presentationDetents([.fraction(0.95)])
+            .presentationDragIndicator(.visible)
+            .presentationContentInteraction(.scrolls)
+        }
+        .onChange(of: chapterId, initial: true) { _, id in lastChapter = id }
+        #if DEBUG
+        .task {   // Dev checks: BIBLE_PAGE_NEXT=1 turns one page forward; BIBLE_PICKER=1 opens the list.
+            let env = ProcessInfo.processInfo.environment
+            if env["BIBLE_PICKER"] != nil {
+                try? await Task.sleep(for: .seconds(2))
+                showPicker = true
+            }
+            guard env["BIBLE_PAGE_NEXT"] != nil else { return }
+            try? await Task.sleep(for: .seconds(3))
+            if let next = BibleCanon.next(chapterId) {
+                withAnimation(.easeInOut(duration: 0.3)) { chapterId = next }
+            }
+        }
+        #endif
+    }
+}
+
+// One chapter of text. Swipe left or right to turn the page.
+struct BibleChapterPage: View {
+    let chapterId: String
     @State private var text: BibleTextResponse?
     @State private var failed = false
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Text(BibleCanon.title(chapterId))
-                        .font(Theme.stencil(30)).foregroundStyle(Theme.ink)
-                        .id("top")
-
-                    if let text {
-                        BibleScripture(text: text, showChapterTitles: false)
-                    } else if failed {
-                        Text("Couldn't load this chapter right now.")
-                            .font(Theme.label(15, weight: .regular)).foregroundStyle(Theme.textDim)
-                        Button("Try Again") { Task { await load() } }
-                            .font(Theme.label(15, weight: .bold)).foregroundStyle(Theme.cyan)
-                    } else {
-                        ProgressView().tint(Theme.cyan).frame(maxWidth: .infinity).padding(.top, 30)
-                    }
-
-                    pager(proxy)
+        ScrollView {
+            // No heading here: the chapter title button in the top bar already names it.
+            VStack(alignment: .leading, spacing: 18) {
+                if let text {
+                    BibleScripture(text: text, showChapterTitles: false)
+                } else if failed {
+                    Text("Couldn't load this chapter right now.")
+                        .font(Theme.label(15, weight: .regular)).foregroundStyle(Theme.textDim)
+                    Button("Try Again") { Task { await load() } }
+                        .font(Theme.label(15, weight: .bold)).foregroundStyle(Theme.cyan)
+                } else {
+                    ProgressView().tint(Theme.cyan).frame(maxWidth: .infinity).padding(.top, 30)
                 }
-                .padding(20)
             }
-            .background(Theme.background)
+            // Text sits right under the top bar (the first block brings its own small gap).
+            .padding(.horizontal, 20)
+            .padding(.bottom, 20)
         }
-        .navigationTitle(BibleCanon.title(chapterId))
-        .navigationBarTitleDisplayMode(.inline)
-        .task(id: chapterId) {
-            lastChapter = chapterId
+        .background(Theme.background)
+        .task {
             await load()
+            // Get the neighbouring chapters ready so the next page turn is instant.
+            let neighbours = [BibleCanon.next(chapterId), BibleCanon.previous(chapterId)].compactMap { $0 }
+            await BibleService.prefetch(chapters: neighbours)
         }
     }
 
     private func load() async {
+        guard text == nil else { return }
         failed = false
-        text = nil
         do { text = try await BibleService.text(chapters: [chapterId]) }
         catch { failed = true }
-    }
-
-    private func pager(_ proxy: ScrollViewProxy) -> some View {
-        HStack(spacing: 10) {
-            if let prev = BibleCanon.previous(chapterId) {
-                pageButton("chevron.left", BibleCanon.title(prev), leading: true) { go(prev, proxy) }
-            }
-            if let next = BibleCanon.next(chapterId) {
-                pageButton("chevron.right", BibleCanon.title(next), leading: false) { go(next, proxy) }
-            }
-        }
-        .padding(.top, 8)
-    }
-
-    private func go(_ id: String, _ proxy: ScrollViewProxy) {
-        chapterId = id
-        proxy.scrollTo("top", anchor: .top)
-    }
-
-    private func pageButton(_ icon: String, _ title: String, leading: Bool,
-                            _ tap: @escaping () -> Void) -> some View {
-        Button(action: tap) {
-            HStack(spacing: 6) {
-                if leading { Image(systemName: icon) }
-                Text(title).lineLimit(1).minimumScaleFactor(0.8)
-                if !leading { Image(systemName: icon) }
-            }
-            .font(Theme.label(14, weight: .bold))
-            .foregroundStyle(Theme.cyan)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
-            .background(Theme.cyan.opacity(0.1))
-            .clipShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(leading ? "Previous chapter, \(title)" : "Next chapter, \(title)")
     }
 }
