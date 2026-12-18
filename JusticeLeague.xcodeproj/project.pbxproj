@@ -7,16 +7,35 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		02E3F3E184CA007CF9E41EB8 /* LinkPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99BA8C248BA774FF6073311F /* LinkPreview.swift */; };
 		0AB70EE31ED558415206A096 /* LeaderboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB491B33BB1F1CB400EA6232 /* LeaderboardView.swift */; };
+		1427D0A27CAF0F77C3BF60FF /* MemoCommentService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 346480F3132A701BB8BB83C8 /* MemoCommentService.swift */; };
+		1EBBAEF1CEBDBCE3121C9E63 /* MemoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B392E9A22FDC47E59CAC207 /* MemoView.swift */; };
 		1F257D71E233FC97A9C04413 /* SupabaseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33930753A3BBBE11C7E8E5A8 /* SupabaseManager.swift */; };
+		21FAF17B2D1EED17D85F5CA2 /* RecapAudioPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9B6E8837E56EADF437D6D4F /* RecapAudioPlayer.swift */; };
+		2617E77FD5A0EA2CD5E4A5A1 /* JoeTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75BD0F4FDDACC9C8609DBF74 /* JoeTabBar.swift */; };
 		27B183D628284BB5E64D572D /* JusticeLeagueApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13308E8C9C4C3847C47977CC /* JusticeLeagueApp.swift */; };
+		32C3C9FB12C5C2FAF1E6CB09 /* RecapPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07F8D0D0253787B48731BB17 /* RecapPlayerView.swift */; };
 		38599BDFBCCF56652B42FDF0 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2252D9099F58EE367BC4BAD7 /* AppState.swift */; };
 		3C3506BD04053D58231EFBB6 /* AdminView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CCAD4B88E640F9824B4064D /* AdminView.swift */; };
+		4706C5C99617ADFACDD280FF /* comms.caf in Resources */ = {isa = PBXBuildFile; fileRef = 451BEA87508F2087BACCFCE8 /* comms.caf */; };
 		47AE8E75908EA1815FDBFD41 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 789C448ADCEBE8E0858D53CB /* Theme.swift */; };
+		51CA86AEDA525BDF5EC87CDB /* SportsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6FEA6566540905E453F2CA0 /* SportsView.swift */; };
+		6084F289BDF569DE008FAFE6 /* RecapVideoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D5F60507992575899C93C3D /* RecapVideoView.swift */; };
+		60D09CAF8831D09B693819C5 /* DiskCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A4D59DB1EB84E4F0AAB91F5 /* DiskCache.swift */; };
+		6D26717C203D3BC30553AAE9 /* BibleOffline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EDBF701839A0E1A5BA72C09 /* BibleOffline.swift */; };
 		6F12572585A4BA08FC0255EF /* TodayModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F4DE8780321056AC60F9FBB /* TodayModel.swift */; };
+		706AE2853F71C249C1880ED2 /* PickemView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9935759B5FAD5826A4729089 /* PickemView.swift */; };
 		782D83D54C61DE8188B34F36 /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DA19FC4049A19571C1190FB /* TodayView.swift */; };
+		7905AC9BEBF2FE866FA210C7 /* ClownStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5DEEAB4B131CDF999E33363 /* ClownStore.swift */; };
+		7D4FF7698695B96D9F35314F /* BibleService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0388A7020996AD02EC8E8EA3 /* BibleService.swift */; };
+		81F3CE3B2DAC7D652EAE4AE6 /* MemoDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B02033A37696058FD6A5514 /* MemoDetailView.swift */; };
 		8BF5C517142DDBE634CF21FB /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD0AAD07E19A5A428EADF0E1 /* ChatView.swift */; };
+		8CECE9E8BFE3FE3712FCBD07 /* BibleBrowserView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB4BC2817A9B9FE065E3B198 /* BibleBrowserView.swift */; };
 		A535335A9AAA52F04A9C1F91 /* TriviaService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91A24768EA70AAECC9156AA2 /* TriviaService.swift */; };
+		A6BF60F576B78611C5571F96 /* PickemService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F425B40C896F3B305E2A94A5 /* PickemService.swift */; };
+		AE7A7E0E18D873B08E3105F1 /* MemoService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1797D7DBB6232E8D83E8C6B /* MemoService.swift */; };
+		AF013ECADFCE4F8A2AB6B2D1 /* BibleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B51DA0431CA5EE211541C92 /* BibleView.swift */; };
 		B04F2B034C68EDEAD33A3580 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 878F4BE1CC297E414DB14004 /* Assets.xcassets */; };
 		B0C9DC6AF257823046DD725C /* Config.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE9700054F74FBBE38EC29A7 /* Config.swift */; };
 		B9F09484CADEAFA33DCF5692 /* Avatars.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B3036ADCE3D376F3C13143F /* Avatars.swift */; };
@@ -24,37 +43,61 @@
 		BD3A00B2DC74B39F77E25479 /* Anton-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = DC2ED64F344FAA9696200720 /* Anton-Regular.ttf */; };
 		C2404803A435A0B0A6304E3A /* PushManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89962FF762C8D2BB95D31C3E /* PushManager.swift */; };
 		C6711C8E09D66BACCE951285 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E9767F13E51151C28929AD /* MainTabView.swift */; };
+		C9854F8F9D1F7F347BA7A280 /* KeyboardGrabber.swift in Sources */ = {isa = PBXBuildFile; fileRef = 785665F380F8E3E8EF88C851 /* KeyboardGrabber.swift */; };
 		CE404E85FC62DE0E5416CCC1 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8DC00ED3F70BE9F40A1B29E /* Components.swift */; };
 		D4F147B3B687A9B11330D62D /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CE82526BF1C2F444D769649 /* Models.swift */; };
 		D5428005A3E0D848A768FF8C /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = A35A657DE3C76FC2F98074C1 /* Supabase */; };
+		DE779AE298CF5C97E0C69807 /* CursorStableTextEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 926323AAFA05D5B0871B5076 /* CursorStableTextEditor.swift */; };
 		E78A0312565423EEB1D5C46C /* Anton-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 67F9AC78A0943CD1C1EA81A5 /* Anton-OFL.txt */; };
 		FCE4B1F433DE5F19F986F4D1 /* CalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B41EEE371F43653B034DBAD /* CalendarView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		0388A7020996AD02EC8E8EA3 /* BibleService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BibleService.swift; sourceTree = "<group>"; };
+		07F8D0D0253787B48731BB17 /* RecapPlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecapPlayerView.swift; sourceTree = "<group>"; };
 		0B3036ADCE3D376F3C13143F /* Avatars.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Avatars.swift; sourceTree = "<group>"; };
+		0B51DA0431CA5EE211541C92 /* BibleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BibleView.swift; sourceTree = "<group>"; };
 		0CCAD4B88E640F9824B4064D /* AdminView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminView.swift; sourceTree = "<group>"; };
 		13308E8C9C4C3847C47977CC /* JusticeLeagueApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JusticeLeagueApp.swift; sourceTree = "<group>"; };
+		1B02033A37696058FD6A5514 /* MemoDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoDetailView.swift; sourceTree = "<group>"; };
 		1CE82526BF1C2F444D769649 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		2252D9099F58EE367BC4BAD7 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
+		2B392E9A22FDC47E59CAC207 /* MemoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoView.swift; sourceTree = "<group>"; };
 		33930753A3BBBE11C7E8E5A8 /* SupabaseManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseManager.swift; sourceTree = "<group>"; };
+		346480F3132A701BB8BB83C8 /* MemoCommentService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoCommentService.swift; sourceTree = "<group>"; };
+		451BEA87508F2087BACCFCE8 /* comms.caf */ = {isa = PBXFileReference; path = comms.caf; sourceTree = "<group>"; };
+		49766271DB5167CAF594DCB7 /* JusticeLeague-Release.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "JusticeLeague-Release.entitlements"; sourceTree = "<group>"; };
 		4F4DE8780321056AC60F9FBB /* TodayModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayModel.swift; sourceTree = "<group>"; };
 		67F9AC78A0943CD1C1EA81A5 /* Anton-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Anton-OFL.txt"; sourceTree = "<group>"; };
+		6EDBF701839A0E1A5BA72C09 /* BibleOffline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BibleOffline.swift; sourceTree = "<group>"; };
+		75BD0F4FDDACC9C8609DBF74 /* JoeTabBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JoeTabBar.swift; sourceTree = "<group>"; };
 		760719996BFC647E5C926F38 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
+		785665F380F8E3E8EF88C851 /* KeyboardGrabber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardGrabber.swift; sourceTree = "<group>"; };
 		789C448ADCEBE8E0858D53CB /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		7D5F60507992575899C93C3D /* RecapVideoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecapVideoView.swift; sourceTree = "<group>"; };
 		878F4BE1CC297E414DB14004 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		89962FF762C8D2BB95D31C3E /* PushManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushManager.swift; sourceTree = "<group>"; };
+		8A4D59DB1EB84E4F0AAB91F5 /* DiskCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskCache.swift; sourceTree = "<group>"; };
 		8DA19FC4049A19571C1190FB /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
 		91A24768EA70AAECC9156AA2 /* TriviaService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TriviaService.swift; sourceTree = "<group>"; };
+		926323AAFA05D5B0871B5076 /* CursorStableTextEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CursorStableTextEditor.swift; sourceTree = "<group>"; };
+		9935759B5FAD5826A4729089 /* PickemView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PickemView.swift; sourceTree = "<group>"; };
+		99BA8C248BA774FF6073311F /* LinkPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkPreview.swift; sourceTree = "<group>"; };
 		9B41EEE371F43653B034DBAD /* CalendarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarView.swift; sourceTree = "<group>"; };
 		A8DC00ED3F70BE9F40A1B29E /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		B3BA7D46CC8EBBADF630CF12 /* JusticeLeague.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = JusticeLeague.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B490A39B504E6410F11B3B26 /* JusticeLeague.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = JusticeLeague.entitlements; sourceTree = "<group>"; };
+		B5DEEAB4B131CDF999E33363 /* ClownStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClownStore.swift; sourceTree = "<group>"; };
 		BD0AAD07E19A5A428EADF0E1 /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
+		C1797D7DBB6232E8D83E8C6B /* MemoService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoService.swift; sourceTree = "<group>"; };
 		C39B918CA25042AF31BC665C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		CB4BC2817A9B9FE065E3B198 /* BibleBrowserView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BibleBrowserView.swift; sourceTree = "<group>"; };
 		D4E9767F13E51151C28929AD /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
+		D6FEA6566540905E453F2CA0 /* SportsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsView.swift; sourceTree = "<group>"; };
 		DB491B33BB1F1CB400EA6232 /* LeaderboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeaderboardView.swift; sourceTree = "<group>"; };
 		DC2ED64F344FAA9696200720 /* Anton-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Anton-Regular.ttf"; sourceTree = "<group>"; };
+		E9B6E8837E56EADF437D6D4F /* RecapAudioPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecapAudioPlayer.swift; sourceTree = "<group>"; };
+		F425B40C896F3B305E2A94A5 /* PickemService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PickemService.swift; sourceTree = "<group>"; };
 		FE9700054F74FBBE38EC29A7 /* Config.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Config.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -83,6 +126,7 @@
 			children = (
 				878F4BE1CC297E414DB14004 /* Assets.xcassets */,
 				C39B918CA25042AF31BC665C /* Info.plist */,
+				49766271DB5167CAF594DCB7 /* JusticeLeague-Release.entitlements */,
 				B490A39B504E6410F11B3B26 /* JusticeLeague.entitlements */,
 				28260141B162DA0F6BD7237F /* App */,
 				65337667BAC3BD8ECE9DD2CF /* Models */,
@@ -99,6 +143,7 @@
 			children = (
 				67F9AC78A0943CD1C1EA81A5 /* Anton-OFL.txt */,
 				DC2ED64F344FAA9696200720 /* Anton-Regular.ttf */,
+				451BEA87508F2087BACCFCE8 /* comms.caf */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -141,6 +186,13 @@
 			isa = PBXGroup;
 			children = (
 				2252D9099F58EE367BC4BAD7 /* AppState.swift */,
+				6EDBF701839A0E1A5BA72C09 /* BibleOffline.swift */,
+				0388A7020996AD02EC8E8EA3 /* BibleService.swift */,
+				8A4D59DB1EB84E4F0AAB91F5 /* DiskCache.swift */,
+				346480F3132A701BB8BB83C8 /* MemoCommentService.swift */,
+				C1797D7DBB6232E8D83E8C6B /* MemoService.swift */,
+				F425B40C896F3B305E2A94A5 /* PickemService.swift */,
+				E9B6E8837E56EADF437D6D4F /* RecapAudioPlayer.swift */,
 				33930753A3BBBE11C7E8E5A8 /* SupabaseManager.swift */,
 				91A24768EA70AAECC9156AA2 /* TriviaService.swift */,
 			);
@@ -152,12 +204,25 @@
 			children = (
 				0CCAD4B88E640F9824B4064D /* AdminView.swift */,
 				0B3036ADCE3D376F3C13143F /* Avatars.swift */,
+				CB4BC2817A9B9FE065E3B198 /* BibleBrowserView.swift */,
+				0B51DA0431CA5EE211541C92 /* BibleView.swift */,
 				9B41EEE371F43653B034DBAD /* CalendarView.swift */,
 				BD0AAD07E19A5A428EADF0E1 /* ChatView.swift */,
+				B5DEEAB4B131CDF999E33363 /* ClownStore.swift */,
 				A8DC00ED3F70BE9F40A1B29E /* Components.swift */,
+				926323AAFA05D5B0871B5076 /* CursorStableTextEditor.swift */,
+				75BD0F4FDDACC9C8609DBF74 /* JoeTabBar.swift */,
+				785665F380F8E3E8EF88C851 /* KeyboardGrabber.swift */,
 				DB491B33BB1F1CB400EA6232 /* LeaderboardView.swift */,
+				99BA8C248BA774FF6073311F /* LinkPreview.swift */,
 				760719996BFC647E5C926F38 /* LoginView.swift */,
 				D4E9767F13E51151C28929AD /* MainTabView.swift */,
+				1B02033A37696058FD6A5514 /* MemoDetailView.swift */,
+				2B392E9A22FDC47E59CAC207 /* MemoView.swift */,
+				9935759B5FAD5826A4729089 /* PickemView.swift */,
+				07F8D0D0253787B48731BB17 /* RecapPlayerView.swift */,
+				7D5F60507992575899C93C3D /* RecapVideoView.swift */,
+				D6FEA6566540905E453F2CA0 /* SportsView.swift */,
 				4F4DE8780321056AC60F9FBB /* TodayModel.swift */,
 				8DA19FC4049A19571C1190FB /* TodayView.swift */,
 			);
@@ -196,6 +261,10 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
+					98DA493C76CD7B02808F6FEB = {
+						DevelopmentTeam = GGNKVT76DF;
+						ProvisioningStyle = Automatic;
+					};
 				};
 			};
 			buildConfigurationList = 712FECF48842D2F8F9F0F688 /* Build configuration list for PBXProject "JusticeLeague" */;
@@ -228,6 +297,7 @@
 				E78A0312565423EEB1D5C46C /* Anton-OFL.txt in Resources */,
 				BD3A00B2DC74B39F77E25479 /* Anton-Regular.ttf in Resources */,
 				B04F2B034C68EDEAD33A3580 /* Assets.xcassets in Resources */,
+				4706C5C99617ADFACDD280FF /* comms.caf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -241,16 +311,36 @@
 				3C3506BD04053D58231EFBB6 /* AdminView.swift in Sources */,
 				38599BDFBCCF56652B42FDF0 /* AppState.swift in Sources */,
 				B9F09484CADEAFA33DCF5692 /* Avatars.swift in Sources */,
+				8CECE9E8BFE3FE3712FCBD07 /* BibleBrowserView.swift in Sources */,
+				6D26717C203D3BC30553AAE9 /* BibleOffline.swift in Sources */,
+				7D4FF7698695B96D9F35314F /* BibleService.swift in Sources */,
+				AF013ECADFCE4F8A2AB6B2D1 /* BibleView.swift in Sources */,
 				FCE4B1F433DE5F19F986F4D1 /* CalendarView.swift in Sources */,
 				8BF5C517142DDBE634CF21FB /* ChatView.swift in Sources */,
+				7905AC9BEBF2FE866FA210C7 /* ClownStore.swift in Sources */,
 				CE404E85FC62DE0E5416CCC1 /* Components.swift in Sources */,
 				B0C9DC6AF257823046DD725C /* Config.swift in Sources */,
+				DE779AE298CF5C97E0C69807 /* CursorStableTextEditor.swift in Sources */,
+				60D09CAF8831D09B693819C5 /* DiskCache.swift in Sources */,
+				2617E77FD5A0EA2CD5E4A5A1 /* JoeTabBar.swift in Sources */,
 				27B183D628284BB5E64D572D /* JusticeLeagueApp.swift in Sources */,
+				C9854F8F9D1F7F347BA7A280 /* KeyboardGrabber.swift in Sources */,
 				0AB70EE31ED558415206A096 /* LeaderboardView.swift in Sources */,
+				02E3F3E184CA007CF9E41EB8 /* LinkPreview.swift in Sources */,
 				BAA769C40F6E741BE2989CE6 /* LoginView.swift in Sources */,
 				C6711C8E09D66BACCE951285 /* MainTabView.swift in Sources */,
+				1427D0A27CAF0F77C3BF60FF /* MemoCommentService.swift in Sources */,
+				81F3CE3B2DAC7D652EAE4AE6 /* MemoDetailView.swift in Sources */,
+				AE7A7E0E18D873B08E3105F1 /* MemoService.swift in Sources */,
+				1EBBAEF1CEBDBCE3121C9E63 /* MemoView.swift in Sources */,
 				D4F147B3B687A9B11330D62D /* Models.swift in Sources */,
+				A6BF60F576B78611C5571F96 /* PickemService.swift in Sources */,
+				706AE2853F71C249C1880ED2 /* PickemView.swift in Sources */,
 				C2404803A435A0B0A6304E3A /* PushManager.swift in Sources */,
+				21FAF17B2D1EED17D85F5CA2 /* RecapAudioPlayer.swift in Sources */,
+				32C3C9FB12C5C2FAF1E6CB09 /* RecapPlayerView.swift in Sources */,
+				6084F289BDF569DE008FAFE6 /* RecapVideoView.swift in Sources */,
+				51CA86AEDA525BDF5EC87CDB /* SportsView.swift in Sources */,
 				1F257D71E233FC97A9C04413 /* SupabaseManager.swift in Sources */,
 				47AE8E75908EA1815FDBFD41 /* Theme.swift in Sources */,
 				6F12572585A4BA08FC0255EF /* TodayModel.swift in Sources */,
@@ -269,7 +359,9 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = JoeGold;
 				CODE_SIGN_ENTITLEMENTS = JusticeLeague/JusticeLeague.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = GGNKVT76DF;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = JusticeLeague/Info.plist;
@@ -291,9 +383,11 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = JoeGold;
-				CODE_SIGN_ENTITLEMENTS = JusticeLeague/JusticeLeague.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "JusticeLeague/JusticeLeague-Release.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = GGNKVT76DF;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = JusticeLeague/Info.plist;

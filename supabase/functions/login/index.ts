@@ -60,7 +60,7 @@ Deno.serve(async (req) => {
   // 1. Find the member on the roster.
   const { data: member, error: memberErr } = await admin
     .from("members")
-    .select("id, phone, display_name, is_admin, is_trivia_master, is_active, avatar, auth_user_id")
+    .select("id, phone, display_name, is_admin, is_trivia_master, is_bookie, is_active, avatar, auth_user_id")
     .eq("phone", phone)
     .maybeSingle();
 
@@ -121,6 +121,7 @@ Deno.serve(async (req) => {
       display_name: member.display_name,
       is_admin: member.is_admin,
       is_trivia_master: member.is_trivia_master,
+      is_bookie: member.is_bookie,
       is_active: member.is_active,
       avatar: member.avatar,
     },

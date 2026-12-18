@@ -5,25 +5,77 @@ import SwiftUI
 final class LeaderboardModel {
     var monthlyScores: [MonthlyScore] = []
     var winners: [MonthlyWinner] = []
+    var clownScores: [ClownScore] = []   // all-time clown tally
     var avatars: [UUID: String] = [:]   // memberId -> chosen avatar id
     var masters: Set<UUID> = []          // trivia masters
     var loading = true
 
-    func load() async {
-        loading = true
-        var scores = (try? await TriviaService.monthlyScores(monthStart: MonthFmt.startOfCurrentMonth())) ?? []
-        // Most points first, then name A–Z.
-        scores.sort { a, b in
+    struct Cached: Codable {
+        var scores: [MonthlyScore]; var winners: [MonthlyWinner]
+        var avatars: [UUID: String]; var masters: [UUID]
+        var clowns: [ClownScore] = []
+    }
+    private static let cacheFile = "leaderboard.json"
+
+    // Paint the last-known standings instantly (returns whether anything was
+    // applied), so the leaderboard doesn't flash a spinner on a cold open.
+    @discardableResult
+    func applyCache() -> Bool {
+        guard monthlyScores.isEmpty && winners.isEmpty,
+              let c = DiskCache.load(Cached.self, from: Self.cacheFile) else { return false }
+        monthlyScores = c.scores; winners = c.winners
+        avatars = c.avatars; masters = Set(c.masters)
+        clownScores = c.clowns
+        loading = false
+        return true
+    }
+
+    private func sortScores(_ scores: [MonthlyScore]) -> [MonthlyScore] {
+        func firstName(_ n: String) -> String { n.split(separator: " ").first.map(String.init) ?? n }
+        return scores.sorted { a, b in
             a.correctCount != b.correctCount
                 ? a.correctCount > b.correctCount
-                : a.displayName.localizedCaseInsensitiveCompare(b.displayName) == .orderedAscending
+                : firstName(a.displayName).localizedCaseInsensitiveCompare(firstName(b.displayName)) == .orderedAscending
         }
+    }
+
+    private func saveCache() {
+        DiskCache.save(Cached(scores: monthlyScores, winners: winners,
+                              avatars: avatars, masters: Array(masters), clowns: clownScores),
+                       as: Self.cacheFile)
+    }
+
+    func load() async {
+        applyCache()          // instant paint, if we have a snapshot
+        loading = true
+        async let scoresFetch = TriviaService.monthlyScores(monthStart: MonthFmt.startOfCurrentMonth())
+        async let winnersFetch = TriviaService.monthlyWinners()
+        async let membersFetch = TriviaService.allMembers()
+        async let clownsFetch = TriviaService.clownScores()
+
+        let scores = sortScores((try? await scoresFetch) ?? [])   // most points first, then A–Z
+        let fetchedWinners = (try? await winnersFetch) ?? []
+        let members = (try? await membersFetch) ?? []
+        let fetchedClowns = (try? await clownsFetch) ?? []
+
+        // Assign in one pass.
         monthlyScores = scores
-        winners = (try? await TriviaService.monthlyWinners()) ?? []
-        let members = (try? await TriviaService.allMembers()) ?? []
+        winners = fetchedWinners
+        clownScores = fetchedClowns
         avatars = Dictionary(uniqueKeysWithValues: members.compactMap { m in m.avatar.map { (m.id, $0) } })
         masters = Set(members.filter(\.isTriviaMaster).map(\.id))
         loading = false
+        saveCache()
+    }
+
+    // A grade (or a clowning) changes the current point totals and the clown tally —
+    // refresh just those instead of reloading winners + the whole roster.
+    func refreshScores() async {
+        async let scoresFetch = TriviaService.monthlyScores(monthStart: MonthFmt.startOfCurrentMonth())
+        async let clownsFetch = TriviaService.clownScores()
+        if let fetched = try? await scoresFetch { monthlyScores = sortScores(fetched) }
+        if let clowns = try? await clownsFetch { clownScores = clowns }
+        saveCache()
     }
 
     // Group winners by month (newest first) for the Hall of Fame list.
@@ -42,37 +94,46 @@ final class LeaderboardModel {
 struct LeaderboardSection: View {
     let model: LeaderboardModel
     @State private var tab = 0
-    @State private var expanded = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Button { withAnimation(.easeInOut(duration: 0.2)) { expanded.toggle() } } label: {
-                ZStack {
-                    StencilTitle("Current Leaderboard", size: 18)
-                        .frame(maxWidth: .infinity)
-                    HStack {
-                        Spacer()
-                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 14, weight: .bold)).foregroundStyle(.black)
-                    }
-                }
+            StencilTitle("Current Leaderboard", size: 20)
+                .frame(maxWidth: .infinity)
+
+            Picker("", selection: $tab) {
+                Text("THIS MONTH").tag(0)
+                Text("HALL OF FAME").tag(1)
+                Text("CLOWNING").tag(2)
             }
-            .buttonStyle(.plain)
+            .pickerStyle(.segmented)
 
-            if expanded {
-                Picker("", selection: $tab) {
-                    Text("THIS MONTH").tag(0)
-                    Text("HALL OF FAME").tag(1)
-                }
-                .pickerStyle(.segmented)
+            if model.loading && model.monthlyScores.isEmpty && model.winners.isEmpty {
+                ProgressView().tint(Theme.cyan).frame(maxWidth: .infinity).padding(.top, 20)
+            } else if tab == 0 {
+                monthlyBoard
+            } else if tab == 1 {
+                hallOfFame
+            } else {
+                clowningBoard
+            }
+        }
+    }
 
-                if model.loading {
-                    ProgressView().tint(Theme.cyan).frame(maxWidth: .infinity).padding(.top, 20)
-                } else if tab == 0 {
-                    monthlyBoard
-                } else {
-                    hallOfFame
-                }
+    // Cherry-red tally, most-clowned first — each with their clown portrait. All-time,
+    // never reset by month.
+    static let cherryRed = Color(hex: 0xD2042D)
+
+    @ViewBuilder
+    private var clowningBoard: some View {
+        Text("ALL-TIME CLOWNS")
+            .font(Theme.label(13, weight: .bold)).tracking(2).foregroundStyle(.black)
+        if model.clownScores.isEmpty {
+            emptyNote("No clowns yet. Answer carefully, soldier.")
+        } else {
+            ForEach(model.clownScores) { c in
+                LeaderRow(avatarId: c.avatar, name: c.displayName, count: c.clownCount,
+                          showAvatarName: true, memberId: c.memberId,
+                          forceClown: true, countColor: Self.cherryRed)
             }
         }
     }
@@ -85,7 +146,7 @@ struct LeaderboardSection: View {
             emptyNote("No correct answers logged yet this month. Get in the game!")
         } else {
             ForEach(model.monthlyScores) { score in
-                LeaderRow(avatarId: model.avatars[score.memberId], name: score.displayName, count: score.correctCount, showAvatarName: true, isTriviaMaster: model.masters.contains(score.memberId))
+                LeaderRow(avatarId: model.avatars[score.memberId], name: score.displayName, count: score.correctCount, showAvatarName: true, isTriviaMaster: model.masters.contains(score.memberId), memberId: score.memberId)
             }
         }
     }
@@ -106,7 +167,7 @@ struct LeaderboardSection: View {
         ForEach(model.winnersByMonth, id: \.month) { entry in
             championGroup(month: entry.month) {
                 ForEach(entry.winners) { w in
-                    LeaderRow(avatarId: model.avatars[w.memberId], name: w.displayName, count: w.correctCount, showAvatarName: true)
+                    LeaderRow(avatarId: model.avatars[w.memberId], name: w.displayName, count: w.correctCount, showAvatarName: true, memberId: w.memberId)
                 }
             }
         }
@@ -134,13 +195,16 @@ struct LeaderRow: View {
     let count: Int?
     var showAvatarName = false
     var isTriviaMaster = false
+    var memberId: UUID? = nil
+    var forceClown = false
+    var countColor: Color = .black
 
     var body: some View {
         HStack(spacing: 12) {
             if showAvatarName {
-                LabeledAvatar(avatarId: avatarId, size: 40, nameSize: 10)
+                LabeledAvatar(avatarId: avatarId, size: 40, nameSize: 10, memberId: memberId, forceClown: forceClown)
             } else {
-                AvatarBadge(avatar: Avatars.find(avatarId), size: 40)
+                AvatarBadge(avatar: Avatars.find(avatarId), size: 40, memberId: memberId, forceClown: forceClown)
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(name).font(Theme.label(17, weight: .bold)).foregroundStyle(.black)
@@ -148,8 +212,8 @@ struct LeaderRow: View {
             }
             Spacer()
             if let count {
-                Text("\(count)").font(Theme.stencil(22)).foregroundStyle(.black)
-                Text("pts").font(Theme.label(12)).foregroundStyle(.black)
+                Text("\(count)").font(Theme.stencil(22)).foregroundStyle(countColor)
+                Text("pts").font(Theme.label(12)).foregroundStyle(countColor)
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 10)

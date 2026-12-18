@@ -1,31 +1,24 @@
 import SwiftUI
 
-// The selectable G.I. Joe (1983) avatars — each a stylized glyph on the shared
-// field-green badge.
+// The selectable G.I. Joe (1983) avatars — each a character portrait image.
 struct JoeAvatar: Identifiable, Hashable {
     let id: String
     let name: String
-    let symbol: String
+    let image: String        // asset-catalog image name
+    let clownImage: String   // clown-portrait variant, shown when the member is clowned
     let hex: UInt32
     var color: Color { Color(hex: hex) }
 }
 
 enum Avatars {
     static let all: [JoeAvatar] = [
-        JoeAvatar(id: "duke",        name: "Duke",         symbol: "star",                                     hex: 0xC79A3B),
-        JoeAvatar(id: "snake_eyes",  name: "Snake Eyes",   symbol: "eye.slash",                                hex: 0x26262B),
-        JoeAvatar(id: "roadblock",   name: "Roadblock",    symbol: "dumbbell",                                 hex: 0xC0651D),
-        JoeAvatar(id: "gung_ho",     name: "Gung-Ho",      symbol: "megaphone",                                hex: 0xB03A2E),
-        JoeAvatar(id: "stalker",     name: "Stalker",      symbol: "binoculars",                               hex: 0x4E6B2F),
-        JoeAvatar(id: "doc",         name: "Doc",          symbol: "cross.case",                               hex: 0x2AA198),
-        JoeAvatar(id: "wild_bill",   name: "Wild Bill",    symbol: "hat.widebrim",                             hex: 0x8E6B3A),
-        JoeAvatar(id: "breaker",     name: "Breaker",      symbol: "antenna.radiowaves.left.and.right",        hex: 0x2E6DA4),
-        JoeAvatar(id: "clutch",      name: "Clutch",       symbol: "steeringwheel",                            hex: 0x5D6D7E),
-        JoeAvatar(id: "rock_n_roll", name: "Rock 'n' Roll",symbol: "guitars",                                  hex: 0x7D3C98),
-        JoeAvatar(id: "steeler",     name: "Steeler",      symbol: "shield",                                   hex: 0x34495E),
-        JoeAvatar(id: "flash",       name: "Flash",        symbol: "bolt",                                     hex: 0xC79A00),
-        JoeAvatar(id: "zap",         name: "Zap",          symbol: "flame",                                    hex: 0xD35400),
-        JoeAvatar(id: "torpedo",     name: "Torpedo",      symbol: "water.waves",                              hex: 0x196F8C),
+        JoeAvatar(id: "duke",          name: "Duke",          image: "Duke",         clownImage: "DukeClown",         hex: 0xC79A3B),
+        JoeAvatar(id: "flint",         name: "Flint",         image: "Flint",        clownImage: "FlintClown",        hex: 0x6B7B3A),
+        JoeAvatar(id: "sgt_slaughter", name: "SGT Slaughter", image: "SgtSlaughter", clownImage: "SGTSlaughterClown", hex: 0x7B241C),
+        JoeAvatar(id: "roadblock",     name: "Roadblock",     image: "Roadblock",    clownImage: "RoadblockClown",    hex: 0xC0651D),
+        JoeAvatar(id: "destro",        name: "Destro",        image: "Destro",       clownImage: "DestroClown",       hex: 0x566573),
+        JoeAvatar(id: "cobra",         name: "Cobra",         image: "Cobra",        clownImage: "CobraClown",        hex: 0x922B21),
+        JoeAvatar(id: "snake_eyes",    name: "Snake Eyes",    image: "SnakeEyes",    clownImage: "SnakeEyesClown",    hex: 0x26262B),
     ]
     static func find(_ id: String?) -> JoeAvatar? {
         guard let id else { return nil }
@@ -38,34 +31,39 @@ enum Avatars {
     static let badgeGreenEdge = Color(hex: 0x374B20)   // thin darker rim
 }
 
-// Circular avatar badge — a modern military patch: unified drab-green field with
-// a subtle top-lit gradient, a clean white glyph, and a thin rim (no heavy ring).
+// Circular avatar badge — the chosen G.I. Joe's portrait, clipped to a circle.
+// Falls back to a neutral person glyph when no avatar has been chosen.
 struct AvatarBadge: View {
     let avatar: JoeAvatar?
     var size: CGFloat = 56
+    var memberId: UUID? = nil   // when this member is clowned, the clown portrait shows
+    var forceClown: Bool = false   // always show the clown portrait (e.g. the Clowning board)
+
+    private var imageName: String? {
+        guard let avatar else { return nil }
+        let clown = forceClown || ClownStore.shared.isClowned(memberId)
+        return clown ? avatar.clownImage : avatar.image
+    }
 
     var body: some View {
         ZStack {
-            Circle().fill(background)
-            Image(systemName: avatar?.symbol ?? "person")
-                .font(.system(size: size * 0.44, weight: .regular))
-                .foregroundStyle(avatar == nil ? .black : .white)
+            if let imageName {
+                Image(imageName)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Circle().fill(Theme.surfaceHi)
+                Image(systemName: "person")
+                    .font(.system(size: size * 0.44, weight: .regular))
+                    .foregroundStyle(.black)
+            }
         }
         .frame(width: size, height: size)
+        .clipShape(Circle())
         .overlay(
             Circle().strokeBorder(
                 avatar == nil ? Color.black.opacity(0.18) : Avatars.badgeGreenEdge,
                 lineWidth: 1
-            )
-        )
-    }
-
-    private var background: AnyShapeStyle {
-        guard avatar != nil else { return AnyShapeStyle(Theme.surfaceHi) }
-        return AnyShapeStyle(
-            LinearGradient(
-                colors: [Avatars.badgeGreenTop, Avatars.badgeGreen],
-                startPoint: .top, endPoint: .bottom
             )
         )
     }
@@ -77,10 +75,12 @@ struct LabeledAvatar: View {
     let avatarId: String?
     var size: CGFloat = 56
     var nameSize: CGFloat = 11
+    var memberId: UUID? = nil
+    var forceClown: Bool = false
 
     var body: some View {
         VStack(spacing: 4) {
-            AvatarBadge(avatar: Avatars.find(avatarId), size: size)
+            AvatarBadge(avatar: Avatars.find(avatarId), size: size, memberId: memberId, forceClown: forceClown)
             if let joe = Avatars.find(avatarId) {
                 Text(joe.name)
                     .font(Theme.label(nameSize, weight: .bold))
@@ -98,25 +98,11 @@ struct AvatarPickerView: View {
     @State private var takenByOthers: Set<String> = []
     @State private var savingId: String?
     @State private var errorText: String?
-    @State private var gridWidth: CGFloat = 0
 
     private let columnGap: CGFloat = 14
     private var currentId: String? { app.currentMember?.avatar }
     private var columns: [GridItem] {
         Array(repeating: GridItem(.flexible(), spacing: columnGap), count: 3)
-    }
-
-    // One grid column's width, so the centered last row uses the same spacing as full rows.
-    private var columnWidth: CGFloat? {
-        gridWidth > 0 ? (gridWidth - columnGap * 2) / 3 : nil
-    }
-
-    // Full rows go in the grid; any trailing partial row is centered on its own.
-    private var gridItems: [JoeAvatar] {
-        Array(Avatars.all.prefix((Avatars.all.count / 3) * 3))
-    }
-    private var lastRowItems: [JoeAvatar] {
-        Array(Avatars.all.suffix(Avatars.all.count % 3))
     }
 
     var body: some View {
@@ -133,23 +119,9 @@ struct AvatarPickerView: View {
                             Text(e).font(Theme.label(13)).foregroundStyle(Theme.red)
                         }
 
-                        VStack(spacing: 18) {
-                            LazyVGrid(columns: columns, spacing: 18) {
-                                ForEach(gridItems) { a in
-                                    cell(a)
-                                }
-                            }
-                            .background(GeometryReader { geo in
-                                Color.clear
-                                    .onAppear { gridWidth = geo.size.width }
-                                    .onChange(of: geo.size.width) { _, w in gridWidth = w }
-                            })
-                            if !lastRowItems.isEmpty {
-                                HStack(spacing: columnGap) {
-                                    ForEach(lastRowItems) { a in
-                                        cell(a).frame(width: columnWidth)
-                                    }
-                                }
+                        LazyVGrid(columns: columns, spacing: 18) {
+                            ForEach(Avatars.all) { a in
+                                cell(a)
                             }
                         }
                     }
@@ -206,7 +178,9 @@ struct AvatarPickerView: View {
     private func select(_ a: JoeAvatar) async {
         errorText = nil
         savingId = a.id
-        if await app.setMyAvatar(a.id) {
+        // Tapping the avatar you already have clears it back to the default.
+        let newValue: String? = (currentId == a.id) ? nil : a.id
+        if await app.setMyAvatar(newValue) {
             dismiss()
         } else {
             errorText = "\(a.name) was just taken. Pick another."

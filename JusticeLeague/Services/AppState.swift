@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import Supabase
+import UserNotifications
 
 @MainActor
 @Observable
@@ -8,10 +9,23 @@ final class AppState {
     enum Phase { case loading, signedOut, signedIn }
 
     var phase: Phase = .loading
-    var currentMember: Member?
+    // Cached to disk on every change so an offline launch can restore the
+    // signed-in state instead of bouncing the user to the login screen.
+    var currentMember: Member? { didSet { persistMember() } }
     var loginError: String?
     var isWorkingOnLogin = false
-    var chatUnread = 0
+
+    // Per-tab unread counts. Any change re-syncs the home-screen app-icon badge
+    // so it reflects the true total and clears to 0 once the member is caught up.
+    var chatUnread = 0    { didSet { updateAppBadge() } }
+    var eventsUnread = 0  { didSet { updateAppBadge() } }
+    var triviaUnread = 0  { didSet { updateAppBadge() } }
+    // Not "unread" but "still to do": pick 'ems the member hasn't picked yet.
+    // Opening the MWR tab does NOT clear it — only making the picks does.
+    var pickemTodo = 0    { didSet { updateAppBadge() } }
+    // Bible tab badge: 1 while today's Bible Recap reading is unchecked. Tab-only —
+    // deliberately left off the app-icon total so the icon reflects new activity.
+    var bibleTodo = 0
 
     private var client: SupabaseClient { SupabaseManager.client }
 
@@ -44,10 +58,55 @@ final class AppState {
                 await PushManager.shared.onSignIn()
                 return
             }
+            // Reached the server but found no member row → genuinely off the
+            // roster (e.g. removed). Clear any stale cache and show login.
+            currentMember = nil
         } catch {
-            // no valid session
+            // Couldn't reach the server or refresh the token. Only a
+            // definitively-dead session should log the user out; a transient
+            // problem (offline, timeout) keeps them signed in via the cached
+            // member, and live data loads once the network returns.
+            if !Self.isSessionPermanentlyInvalid(error), let cached = cachedMember() {
+                currentMember = cached
+                phase = .signedIn
+                await PushManager.shared.onSignIn()
+                return
+            }
+            if Self.isSessionPermanentlyInvalid(error) { currentMember = nil }
         }
         phase = .signedOut
+    }
+
+    // MARK: - Staying signed in
+
+    private static let memberCacheKey = "cachedMemberV1"
+
+    private func persistMember() {
+        let defaults = UserDefaults.standard
+        if let m = currentMember, let data = try? JSONEncoder().encode(m) {
+            defaults.set(data, forKey: Self.memberCacheKey)
+        } else {
+            defaults.removeObject(forKey: Self.memberCacheKey)
+        }
+    }
+
+    private func cachedMember() -> Member? {
+        guard let data = UserDefaults.standard.data(forKey: Self.memberCacheKey) else { return nil }
+        return try? JSONDecoder().decode(Member.self, from: data)
+    }
+
+    // Server codes that mean the persisted session can never be refreshed again,
+    // so the user must sign in anew. Everything else — offline, timeouts, 500s —
+    // is transient and must NOT sign the user out.
+    private static let deadSessionCodes: Set<ErrorCode> = [
+        .sessionNotFound, .sessionExpired,
+        .refreshTokenNotFound, .refreshTokenAlreadyUsed,
+        .userNotFound, .userBanned,
+    ]
+
+    private static func isSessionPermanentlyInvalid(_ error: Error) -> Bool {
+        guard let authError = error as? AuthError else { return false }
+        return deadSessionCodes.contains(authError.errorCode)
     }
 
     private func loadMember(for session: Session) async throws -> Member? {
@@ -94,6 +153,20 @@ final class AppState {
         PushManager.shared.onSignOut()
     }
 
+    // Returning from the background: make sure the auth token is still valid so
+    // data queries don't fail with a stale session (which looked like the app
+    // "lost" all its data). Accessing `.session` refreshes an expired token.
+    // Only sign the user out if the session is *definitively* dead — a transient
+    // failure (offline, timeout, server hiccup) must never bounce them to login.
+    func onForeground() async {
+        guard phase == .signedIn else { return }
+        do {
+            _ = try await client.auth.session
+        } catch {
+            if Self.isSessionPermanentlyInvalid(error) { await signOut() }
+        }
+    }
+
     // A member editing their own name + phone.
     func updateMyProfile(name: String, phone: String) async -> Bool {
         do {
@@ -116,9 +189,45 @@ final class AppState {
         }
     }
 
-    // Refresh the unread chat badge count.
-    func refreshChatUnread() async {
-        chatUnread = (try? await TriviaService.chatUnreadCount()) ?? chatUnread
+    // Refresh every tab's unread count from the server (call on launch and when
+    // the app returns to the foreground). updateAppBadge runs even when nothing
+    // changed, so a stale push badge gets cleared once the member is caught up.
+    func refreshBadges() async {
+        chatUnread   = (try? await TriviaService.chatUnreadCount())   ?? chatUnread
+        eventsUnread = (try? await TriviaService.eventsUnreadCount()) ?? eventsUnread
+        triviaUnread = (try? await TriviaService.triviaUnreadCount()) ?? triviaUnread
+        pickemTodo   = (try? await PickemService.outstandingCount())  ?? pickemTodo
+        bibleTodo    = (try? await BibleService.outstandingCount())   ?? bibleTodo
+        updateAppBadge()
+    }
+
+    // Re-sync just the MWR badge — after the member makes/removes a pick.
+    func refreshPickemBadge() async {
+        pickemTodo = (try? await PickemService.outstandingCount()) ?? pickemTodo
+    }
+
+    // Mark a section read (opening its tab) and drop that tab's badge, then
+    // resync the home-screen icon badge so it reflects being caught up here.
+    func markChatRead() async {
+        try? await TriviaService.markChatRead()
+        chatUnread = 0
+        updateAppBadge()
+    }
+    func markEventsRead() async {
+        try? await TriviaService.markEventsRead()
+        eventsUnread = 0
+        updateAppBadge()
+    }
+    func markTriviaRead() async {
+        try? await TriviaService.markTriviaRead()
+        triviaUnread = 0
+        updateAppBadge()
+    }
+
+    // Sync the home-screen icon badge to the true total across all tabs.
+    func updateAppBadge() {
+        let total = max(0, chatUnread + eventsUnread + triviaUnread + pickemTodo)
+        Task { try? await UNUserNotificationCenter.current().setBadgeCount(total) }
     }
 
     // Re-fetch the current member (roles may have changed).

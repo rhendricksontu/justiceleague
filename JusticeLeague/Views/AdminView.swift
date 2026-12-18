@@ -49,17 +49,17 @@ final class AdminModel {
         loading = false
     }
 
-    func add(name: String, phone: String, admin: Bool, master: Bool) async -> Bool {
+    func add(name: String, phone: String, admin: Bool, master: Bool, bookie: Bool) async -> Bool {
         errorText = nil
         guard let e164 = PhoneUtil.normalize(phone) else {
             errorText = "Enter a valid 10-digit phone number."; return false
         }
         do {
-            try await TriviaService.addMember(phone: e164, name: name, admin: admin, master: master)
+            try await TriviaService.addMember(phone: e164, name: name, admin: admin, master: master, bookie: bookie)
             await load()
             return true
         } catch {
-            errorText = "Couldn't add member — is the number already on the roster?"
+            errorText = "Couldn't add member. Is the number already on the roster?"
             return false
         }
     }
@@ -68,7 +68,7 @@ final class AdminModel {
     func save(_ m: Member) async -> Bool {
         errorText = nil
         do { try await TriviaService.updateMember(m); await load(); return true }
-        catch { errorText = "Couldn't save — is that phone number already used?"; return false }
+        catch { errorText = "Couldn't save. Is that phone number already in use?"; return false }
     }
 
     @discardableResult
@@ -87,44 +87,107 @@ struct AdminView: View {
     private var isAdmin: Bool { app.currentMember?.isAdmin == true }
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                Theme.background.ignoresSafeArea()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        if model.loading {
-                            ProgressView().tint(Theme.cyan).frame(maxWidth: .infinity).padding(.top, 40)
-                        } else {
-                            ForEach(model.members) { m in
-                                if isAdmin {
-                                    NavigationLink { EditMemberView(model: model, member: m) } label: {
-                                        MemberRow(member: m, showEdit: true)
-                                    }
-                                    .buttonStyle(.plain)
-                                } else {
-                                    MemberRow(member: m, showEdit: false)
+        // Pushed within the profile sheet's navigation stack (it used to be its own tab).
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if model.loading {
+                        ProgressView().tint(Theme.cyan).frame(maxWidth: .infinity).padding(.top, 40)
+                    } else {
+                        ForEach(model.members) { m in
+                            if isAdmin {
+                                NavigationLink { EditMemberView(model: model, member: m) } label: {
+                                    MemberRow(member: m, showEdit: true)
                                 }
+                                .buttonStyle(.plain)
+                            } else {
+                                MemberRow(member: m, showEdit: false)
                             }
                         }
-                        if let e = model.errorText {
-                            Text(e).font(Theme.label(13)).foregroundStyle(Theme.red)
-                        }
                     }
-                    .padding(20)
-                }
-                .refreshable { await model.load() }
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) { StencilTitle("Special Forces", size: 20) }
-                if isAdmin {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { showAdd = true } label: { Image(systemName: "person.badge.plus").foregroundStyle(.black) }
+                    if let e = model.errorText {
+                        Text(e).font(Theme.label(13)).foregroundStyle(Theme.red)
+                    }
+                    if isAdmin && !model.loading {
+                        BibleRecapAdminPanel().padding(.top, 12)
                     }
                 }
+                .padding(20)
             }
-            .sheet(isPresented: $showAdd) { AddMemberView(model: model).flyUpSheet() }
-            .task { await model.load() }
+            .refreshable { await model.load() }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) { StencilTitle("Special Forces", size: 20) }
+            if isAdmin {
+                BareToolbarItem(.topBarTrailing) {
+                    Button { showAdd = true } label: { BarIcon("person.badge.plus") }
+                }
+            }
+        }
+        .sheet(isPresented: $showAdd) { AddMemberView(model: model).flyUpSheet() }
+        .task { await model.load() }
+    }
+}
+
+// Admin maintenance for the Bible tab: re-link every plan day to The Bible Recap's
+// latest podcast episode and video (e.g. each January, or if Listen / Watch breaks).
+struct BibleRecapAdminPanel: View {
+    @State private var working: String?          // "audio" / "videos" while running
+    @State private var message: String?
+    @State private var failed = false
+
+    var body: some View {
+        FieldPanel {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("BIBLE RECAP")
+                    .font(Theme.label(12, weight: .bold)).tracking(1.5)
+                    .foregroundStyle(Theme.textDim)
+                Text("Re-link each day of the plan to The Bible Recap's latest podcast episodes and videos. Run it each January, or if Listen or Watch stops working for a day.")
+                    .font(Theme.label(14, weight: .regular)).foregroundStyle(.black)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Button { run("audio") } label: {
+                    if working == "audio" { ProgressView().tint(.black) } else { Text("REFRESH PODCAST AUDIO") }
+                }
+                .buttonStyle(JoeButtonStyle())
+                .disabled(working != nil)
+
+                Button { run("videos") } label: {
+                    if working == "videos" { ProgressView().tint(.black) } else { Text("REFRESH VIDEOS") }
+                }
+                .buttonStyle(JoeButtonStyle())
+                .disabled(working != nil)
+
+                if let message {
+                    Text(message)
+                        .font(Theme.label(13, weight: .bold))
+                        .foregroundStyle(failed ? Theme.red : Avatars.badgeGreen)
+                }
+            }
+        }
+    }
+
+    private func run(_ what: String) {
+        working = what
+        message = nil
+        Task {
+            do {
+                let r = what == "audio" ? try await BibleService.refreshRecapAudio()
+                                        : try await BibleService.refreshRecapVideos()
+                if let n = r.stored, r.error == nil {
+                    failed = n < 365
+                    message = (what == "audio" ? "Podcast audio" : "Videos") + ": \(n) of 365 days linked."
+                } else {
+                    failed = true
+                    message = "Couldn't refresh. Try again."
+                }
+            } catch {
+                failed = true
+                message = "Couldn't refresh. Check your connection and try again."
+            }
+            working = nil
         }
     }
 }
@@ -136,7 +199,7 @@ struct MemberRow: View {
     var body: some View {
         FieldPanel {
             HStack(spacing: 12) {
-                LabeledAvatar(avatarId: member.avatar, size: 44, nameSize: 10)
+                LabeledAvatar(avatarId: member.avatar, size: 44, nameSize: 10, memberId: member.id)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(member.displayName).font(Theme.label(17, weight: .bold))
                         .foregroundStyle(.black)
@@ -149,6 +212,7 @@ struct MemberRow: View {
                     HStack(spacing: 6) {
                         if member.isAdmin { RoleTag(text: "ADMIN", color: Theme.red) }
                         if member.isTriviaMaster { RoleTag(text: "TRIVIA", color: Theme.cyan) }
+                        if member.isBookie { RoleTag(text: "BOOKIE", color: Theme.cyan) }
                         if !member.isActive { RoleTag(text: "INACTIVE", color: Theme.surfaceHi) }
                     }
                 }
@@ -168,6 +232,7 @@ struct AddMemberView: View {
     @State private var phone = ""
     @State private var admin = false
     @State private var master = false
+    @State private var bookie = false
     @State private var working = false
 
     var body: some View {
@@ -189,6 +254,8 @@ struct AddMemberView: View {
                                     .font(Theme.label(15)).foregroundStyle(Theme.textPrimary)
                                 Toggle("Trivia Master", isOn: $master).tint(Theme.cyan)
                                     .font(Theme.label(15)).foregroundStyle(Theme.textPrimary)
+                                Toggle("Bookie", isOn: $bookie).tint(Theme.cyan)
+                                    .font(Theme.label(15)).foregroundStyle(Theme.textPrimary)
                             }
                         }
                         if let e = model.errorText {
@@ -197,7 +264,7 @@ struct AddMemberView: View {
                         Button {
                             working = true
                             Task {
-                                if await model.add(name: name.trimmed, phone: phone, admin: admin, master: master) {
+                                if await model.add(name: name.trimmed, phone: phone, admin: admin, master: master, bookie: bookie) {
                                     dismiss()
                                 }
                                 working = false
@@ -211,11 +278,13 @@ struct AddMemberView: View {
                     }
                     .padding(20)
                 }
+                .scrollDismissesKeyboard(.immediately)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) { StencilTitle("New Recruit", size: 20) }
             }
+            .dismissKeyboardOnTap()
         }
     }
 }
@@ -250,6 +319,8 @@ struct EditMemberView: View {
                             Toggle("Admin", isOn: $member.isAdmin).tint(Theme.cyan)
                                 .font(Theme.label(15)).foregroundStyle(Theme.textPrimary)
                             Toggle("Trivia Master", isOn: $member.isTriviaMaster).tint(Theme.cyan)
+                                .font(Theme.label(15)).foregroundStyle(Theme.textPrimary)
+                            Toggle("Bookie", isOn: $member.isBookie).tint(Theme.cyan)
                                 .font(Theme.label(15)).foregroundStyle(Theme.textPrimary)
                         }
                     }
@@ -287,9 +358,11 @@ struct EditMemberView: View {
                 }
                 .padding(20)
             }
+            .scrollDismissesKeyboard(.immediately)
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .principal) { StencilTitle("Edit Soldier", size: 20) } }
+        .dismissKeyboardOnTap()
         .onAppear { phoneText = PhoneUtil.pretty(member.phone) }
         .alert("Delete \(member.displayName)?", isPresented: $confirmDelete) {
             Button("Cancel", role: .cancel) {}

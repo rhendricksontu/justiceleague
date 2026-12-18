@@ -2,10 +2,14 @@ import SwiftUI
 
 struct TodayView: View {
     @Environment(AppState.self) private var app
+    @Environment(\.scenePhase) private var scenePhase
     @State private var model = TodayModel()
     @State private var lbModel = LeaderboardModel()
     @State private var selectedDay = CalFmt.central.startOfDay(for: Date())
     @State private var showEditQuestion = false
+    @State private var showRestartConfirm = false
+    @State private var restarting = false
+    @State private var didLoad = false   // gates the first full render so it appears all at once
 
     private var member: Member? { app.currentMember }
     private var startOfToday: Date { CalFmt.central.startOfDay(for: Date()) }
@@ -24,27 +28,47 @@ struct TodayView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         header
 
-                        if model.loading {
+                        if !didLoad {
                             ProgressView().tint(Theme.cyan).frame(maxWidth: .infinity).padding(.top, 40)
-                        } else if let m = member {
-                            content(for: m)
+                        } else {
+                            // Everything below reveals together once the first load finishes.
+                            VStack(alignment: .leading, spacing: 16) {
+                                if let m = member {
+                                    content(for: m)
+                                }
+                                if let err = model.errorText {
+                                    Text(err).font(Theme.label(13)).foregroundStyle(Theme.red)
+                                }
+                                Divider().overlay(Theme.line).padding(.vertical, 4)
+                                LeaderboardSection(model: lbModel)
+                            }
+                            .transition(.opacity)
                         }
-
-                        if let err = model.errorText {
-                            Text(err).font(Theme.label(13)).foregroundStyle(Theme.red)
-                        }
-
-                        Divider().overlay(Theme.line).padding(.vertical, 4)
-                        LeaderboardSection(model: lbModel)
                     }
                     .padding(20)
+                    .animation(.easeOut(duration: 0.25), value: didLoad)
                 }
                 .refreshable { await refreshAll() }
+                .scrollDismissesKeyboard(.immediately)
             }
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .principal) { StencilTitle("Daily Intel", size: 20) } }
+            .toolbar {
+                BareToolbarItem(.topBarLeading) { ProfileAvatarButton() }
+                ToolbarItem(placement: .principal) { StencilTitle("Daily Intel", size: 20) }
+            }
+            .dismissKeyboardOnTap()
             .task { await refreshAll() }
+            .task { await model.startRealtime() }
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .active else { return }
+                Task { await app.onForeground(); await refreshAll() }
+            }
             .onChange(of: selectedDay) { _, _ in Task { await reloadDay() } }
+            // Leaving Intel resets the view, so returning always lands on today.
+            .onDisappear {
+                model.stopRealtime()
+                selectedDay = CalFmt.central.startOfDay(for: Date())
+            }
             .sheet(isPresented: $showEditQuestion) {
                 if let m = member, let q = model.question {
                     EditQuestionView(model: model, member: m,
@@ -66,8 +90,17 @@ struct TodayView: View {
 
     private func refreshAll() async {
         model.day = CalFmt.dayKey(selectedDay)
-        if let m = member { await model.load(member: m) }
-        await lbModel.load()
+        // Paint instantly from the last-known snapshot (same day), then refresh.
+        if model.applyCache() || lbModel.applyCache() { didLoad = true }
+        // Load the trivia sections and the leaderboard at the same time.
+        if let m = member {
+            async let intel: Void = model.load(member: m)
+            async let board: Void = lbModel.load()
+            _ = await (intel, board)
+        } else {
+            await lbModel.load()
+        }
+        didLoad = true
     }
 
     private func reloadDay() async {
@@ -98,17 +131,8 @@ struct TodayView: View {
     }
 
     private var dayLabel: String {
-        let cal = CalFmt.central
         let f = DateFormatter(); f.timeZone = Config.timeZone; f.dateFormat = "EEEE, MMMM d, yyyy"
-        let base = f.string(from: selectedDay)   // e.g. "Monday, July 6, 2026"
-        if isToday { return "Today, \(base)" }
-        if let y = cal.date(byAdding: .day, value: -1, to: startOfToday), cal.isDate(selectedDay, inSameDayAs: y) {
-            return "Yesterday, \(base)"
-        }
-        if let t = cal.date(byAdding: .day, value: 1, to: startOfToday), cal.isDate(selectedDay, inSameDayAs: t) {
-            return "Tomorrow, \(base)"
-        }
-        return base
+        return f.string(from: selectedDay)   // e.g. "Monday, July 6, 2026"
     }
 
     @ViewBuilder
@@ -202,9 +226,29 @@ struct TodayView: View {
             // it survives navigating away and back.
             GradingPanel(model: model, member: m,
                          startsLocked: isPast ? true : (q.gradingLocked ?? false),
-                         onGraded: { await lbModel.load() },
+                         onGraded: { await lbModel.refreshScores() },
                          onLockChange: isPast ? nil : { locked in await model.setGradingLock(locked, member: m) })
                 .id(q.id)
+        }
+        // Escape hatch for a disputed/ambiguous question: wipe today's trivia and
+        // start over. Today only.
+        if isToday { restartButton(m) }
+    }
+
+    private func restartButton(_ m: Member) -> some View {
+        Button { showRestartConfirm = true } label: {
+            if restarting { ProgressView().tint(.black) } else { Text("RESTART TODAY'S TRIVIA") }
+        }
+        .buttonStyle(JoeButtonStyle(tint: Theme.red, fg: Theme.onPrimary))
+        .disabled(restarting)
+        .confirmationDialog("Restart today's trivia?", isPresented: $showRestartConfirm, titleVisibility: .visible) {
+            Button("Restart Trivia", role: .destructive) {
+                restarting = true
+                Task { _ = await model.restart(member: m); restarting = false }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Deletes the current question, everyone's answers, and the trivia posts in Comms. This can't be undone.")
         }
     }
 
@@ -230,6 +274,7 @@ struct PostQuestionForm: View {
     @State private var prompt = ""
     @State private var answer = ""
     @State private var working = false
+    @State private var showMemoGate = false
 
     var body: some View {
         FieldPanel {
@@ -237,11 +282,9 @@ struct PostQuestionForm: View {
                 StencilTitle("POST TRIVIA", size: 17, solid: true)
 
                 fieldLabel("QUESTION")
-                TextEditor(text: $prompt)
+                CursorStableTextEditor(text: $prompt, size: 17, weight: .regular)
                     .frame(minHeight: 90)
-                    .scrollContentBackground(.hidden)
                     .padding(8).background(Theme.surfaceHi)
-                    .foregroundStyle(Theme.textPrimary)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line))
 
@@ -253,11 +296,8 @@ struct PostQuestionForm: View {
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line))
 
                 Button {
-                    working = true
-                    Task {
-                        _ = await model.post(prompt: prompt.trimmed, answer: answer.trimmed, by: member)
-                        working = false
-                    }
+                    // The master must file today's League Memo before posting the question.
+                    if model.myMemo == nil { showMemoGate = true } else { postQuestion() }
                 } label: {
                     if working { ProgressView().tint(.black) } else { Text("POST QUESTION") }
                 }
@@ -265,6 +305,20 @@ struct PostQuestionForm: View {
                 .disabled(working || prompt.trimmed.isEmpty || answer.trimmed.isEmpty)
                 .opacity(prompt.trimmed.isEmpty || answer.trimmed.isEmpty ? 0.5 : 1)
             }
+        }
+        .sheet(isPresented: $showMemoGate) {
+            ArmyMemoComposerSheet(day: model.day, editor: member,
+                                  gateMessage: "File your League Memo before you post today's trivia.",
+                                  onSubmitted: { postQuestion() })
+                .flyUpSheet()
+        }
+    }
+
+    private func postQuestion() {
+        working = true
+        Task {
+            _ = await model.post(prompt: prompt.trimmed, answer: answer.trimmed, by: member)
+            working = false
         }
     }
 }
@@ -293,30 +347,34 @@ struct GradingPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ZStack {
-                Button { withAnimation(.easeInOut(duration: 0.2)) { expanded.toggle() } } label: {
-                    StencilTitle(locked ? "VIEW RESPONSES" : "GRADE RESPONSES", size: 18)
-                        .frame(maxWidth: .infinity)
-                        .contentShape(Rectangle())
+            // Lock (left) and expand/collapse (right) are independent, non-overlapping
+            // tap targets so they can't steal each other's taps.
+            HStack(spacing: 8) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        locked.toggle()
+                        if !locked { expanded = true }   // unlocking opens grading
+                    }
+                    if let onLockChange { Task { await onLockChange(locked) } }
+                } label: {
+                    Image(systemName: locked ? "lock.fill" : "lock.open.fill")
+                        .font(.system(size: 18, weight: .bold)).foregroundStyle(.black)
+                        .padding(6).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                HStack {
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            locked.toggle()
-                            if !locked { expanded = true }   // unlocking opens grading
-                        }
-                        if let onLockChange { Task { await onLockChange(locked) } }
-                    } label: {
-                        Image(systemName: locked ? "lock.fill" : "lock.open.fill")
-                            .font(.system(size: 18, weight: .bold)).foregroundStyle(.black)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(locked ? "Unlock grading" : "Lock grading")
-                    Spacer()
+                .accessibilityLabel(locked ? "Unlock grading" : "Lock grading")
+
+                Spacer()
+                StencilTitle(locked ? "VIEW RESPONSES" : "GRADE RESPONSES", size: 20)
+                Spacer()
+
+                Button { withAnimation(.easeInOut(duration: 0.2)) { expanded.toggle() } } label: {
                     Image(systemName: expanded ? "chevron.up" : "chevron.down")
                         .font(.system(size: 14, weight: .bold)).foregroundStyle(.black)
+                        .padding(6).contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(expanded ? "Collapse responses" : "Expand responses")
             }
 
             if expanded {
@@ -327,7 +385,7 @@ struct GradingPanel: View {
                 ForEach(model.sortedResponses) { r in
                     if locked {
                         HStack(spacing: 12) {
-                            LabeledAvatar(avatarId: r.avatar, size: 44, nameSize: 10)
+                            LabeledAvatar(avatarId: r.avatar, size: 44, nameSize: 10, memberId: r.memberId)
                             (Text("\(r.name): ").font(Theme.label(16, weight: .semibold)).foregroundColor(.black)
                                 + Text(r.answer).font(Theme.label(16, weight: .regular)).foregroundColor(.black))
                             Spacer(minLength: 0)
@@ -341,7 +399,7 @@ struct GradingPanel: View {
                         FieldPanel {
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack(spacing: 12) {
-                                    LabeledAvatar(avatarId: r.avatar, size: 44, nameSize: 10)
+                                    LabeledAvatar(avatarId: r.avatar, size: 44, nameSize: 10, memberId: r.memberId)
                                     (Text("\(r.name): ").font(Theme.label(16, weight: .semibold)).foregroundColor(.black)
                                         + Text(r.answer).font(Theme.label(16, weight: .regular)).foregroundColor(.black))
                                     Spacer(minLength: 0)
@@ -364,6 +422,22 @@ struct GradingPanel: View {
                                         }
                                     } label: { Label("Wrong", systemImage: "xmark") }
                                         .buttonStyle(GradeButtonStyle(active: r.isCorrect == false, color: Theme.red))
+                                    Spacer(minLength: 0)
+                                    // Slap a clown avatar on a way-off answer (or take it back).
+                                    let clowned = ClownStore.shared.isClowned(r.memberId)
+                                    Button {
+                                        Task {
+                                            try? await TriviaService.setMemberClowned(r.memberId, clowned: !clowned)
+                                            await ClownStore.shared.refresh()
+                                            await onGraded()   // refresh the clown tally on the board
+                                        }
+                                    } label: {
+                                        Text("🤡").font(.system(size: 26))
+                                            .grayscale(clowned ? 0 : 1).opacity(clowned ? 1 : 0.4)
+                                            .padding(6).contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(clowned ? "Remove clown from \(r.name)" : "Clown \(r.name)")
                                 }
                             }
                         }
@@ -381,6 +455,7 @@ struct AnswerForm: View {
     let member: Member
     @State private var answer = ""
     @State private var working = false
+    @State private var showMemoGate = false
 
     var body: some View {
         FieldPanel {
@@ -395,8 +470,8 @@ struct AnswerForm: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line))
                 Button {
-                    working = true
-                    Task { _ = await model.submit(answer: answer.trimmed, member: member); working = false }
+                    // Must file today's League Memo before locking in an answer.
+                    if model.myMemo == nil { showMemoGate = true } else { submitAnswer() }
                 } label: {
                     if working { ProgressView().tint(.black) } else { Text("LOCK IN ANSWER") }
                 }
@@ -405,6 +480,17 @@ struct AnswerForm: View {
                 .opacity(answer.trimmed.isEmpty ? 0.5 : 1)
             }
         }
+        .sheet(isPresented: $showMemoGate) {
+            ArmyMemoComposerSheet(day: model.day, editor: member,
+                                  gateMessage: "File your League Memo before you lock in today's trivia answer.",
+                                  onSubmitted: { submitAnswer() })
+                .flyUpSheet()
+        }
+    }
+
+    private func submitAnswer() {
+        working = true
+        Task { _ = await model.submit(answer: answer.trimmed, member: member); working = false }
     }
 }
 
@@ -472,7 +558,7 @@ struct ResultsPanel: View {
             }
             Button { withAnimation(.easeInOut(duration: 0.2)) { showAllAnswers.toggle() } } label: {
                 ZStack {
-                    StencilTitle("View Responses", size: 18)
+                    StencilTitle("View Responses", size: 20)
                         .frame(maxWidth: .infinity)
                     HStack {
                         Spacer()
@@ -486,7 +572,7 @@ struct ResultsPanel: View {
             if showAllAnswers {
                 ForEach(model.sortedResponses) { r in
                     HStack(spacing: 12) {
-                        LabeledAvatar(avatarId: r.avatar, size: 44, nameSize: 10)
+                        LabeledAvatar(avatarId: r.avatar, size: 44, nameSize: 10, memberId: r.memberId)
                         (Text("\(r.name): ").font(Theme.label(16, weight: .semibold)).foregroundColor(.black)
                             + Text(r.answer).font(Theme.label(16, weight: .regular)).foregroundColor(.black))
                         Spacer(minLength: 0)
@@ -528,12 +614,9 @@ struct EditQuestionView: View {
                         FieldPanel {
                             VStack(alignment: .leading, spacing: 12) {
                                 fieldLabel("QUESTION")
-                                TextEditor(text: $prompt)
+                                CursorStableTextEditor(text: $prompt, size: 17, weight: .medium)
                                     .frame(minHeight: 140)
-                                    .scrollContentBackground(.hidden)
                                     .padding(8).background(Theme.surfaceHi)
-                                    .foregroundStyle(Theme.textPrimary)
-                                    .font(Theme.label(17, weight: .medium))
                                     .clipShape(RoundedRectangle(cornerRadius: 8))
                                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line))
                                 fieldLabel("CORRECT ANSWER")
@@ -544,6 +627,8 @@ struct EditQuestionView: View {
                             Text(e).font(Theme.label(13)).foregroundStyle(Theme.red)
                         }
                         Button {
+                            // The master may intentionally blank the question/answer, so
+                            // save whatever is in the fields (including empty).
                             working = true
                             Task {
                                 if await model.editQuestion(prompt: prompt.trimmed, answer: answer.trimmed, member: member) {
@@ -555,13 +640,15 @@ struct EditQuestionView: View {
                             if working { ProgressView().tint(.black) } else { Text("SAVE") }
                         }
                         .buttonStyle(JoeButtonStyle())
-                        .disabled(working || prompt.trimmed.isEmpty || answer.trimmed.isEmpty)
+                        .disabled(working)
                     }
                     .padding(20)
                 }
+                .scrollDismissesKeyboard(.immediately)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .principal) { StencilTitle("Edit Trivia", size: 20) } }
+            .dismissKeyboardOnTap()
         }
     }
 }

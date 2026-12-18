@@ -63,15 +63,25 @@ struct DaySlice: Identifiable, Hashable {
 final class CalendarModel {
     var events: [CalEvent] = []
     var rsvps: [EventRSVP] = []
+    var notes: [String: String] = [:]      // "eventId-occKey" → per-occurrence note
+    var exceptions: Set<String> = []       // "eventId-occKey" deleted occurrences
     var loading = true
     var currentMemberId: UUID?
     var errorText: String?
 
     private var channel: RealtimeChannelV2?
     private var listenTask: Task<Void, Never>?
+    private var hasConnectedOnce = false
     private var db: SupabaseClient { SupabaseManager.client }
 
+    struct Cached: Codable { var events: [CalEvent]; var rsvps: [EventRSVP] }
+    private static let cacheFile = "ops-events.json"
+
     func start() async {
+        // Instant paint from the last snapshot, then refresh.
+        if events.isEmpty, let c = DiskCache.load(Cached.self, from: Self.cacheFile) {
+            events = c.events; rsvps = c.rsvps; loading = false
+        }
         await load()
         await subscribe()
     }
@@ -81,10 +91,93 @@ final class CalendarModel {
         channel = nil
     }
 
+    private func saveCache() {
+        DiskCache.save(Cached(events: events, rsvps: rsvps), as: Self.cacheFile)
+    }
+
     func load() async {
-        events = (try? await TriviaService.events()) ?? []
-        rsvps = (try? await TriviaService.eventRSVPs()) ?? []
+        // Independent fetches, so run them concurrently. Keep prior data if a
+        // fetch fails (e.g. a transient/stale-token error) rather than wiping it.
+        async let eventsFetch = TriviaService.events()
+        async let rsvpsFetch = TriviaService.eventRSVPs()
+        async let notesFetch = TriviaService.eventNotes()
+        async let exFetch = TriviaService.eventExceptions()
+        if let e = try? await eventsFetch { events = e }
+        if let r = try? await rsvpsFetch { rsvps = r }
+        if let n = try? await notesFetch {
+            notes = Dictionary(n.map { (noteKey($0.eventId, $0.occurrence), $0.body) }, uniquingKeysWith: { a, _ in a })
+        }
+        if let x = try? await exFetch {
+            exceptions = Set(x.map { noteKey($0.eventId, $0.occurrence) })
+        }
         loading = false
+        saveCache()
+    }
+
+    private func noteKey(_ eventId: UUID, _ occKey: String) -> String { "\(eventId.uuidString)-\(occKey)" }
+    func isExcluded(_ eventId: UUID, _ occKey: String) -> Bool { exceptions.contains(noteKey(eventId, occKey)) }
+
+    private func reloadExceptions() async {
+        guard let x = try? await TriviaService.eventExceptions() else { return }
+        exceptions = Set(x.map { noteKey($0.eventId, $0.occurrence) })
+    }
+
+    // Delete just this occurrence of a recurring event.
+    func deleteOccurrence(_ occ: Occurrence) async {
+        do {
+            try await TriviaService.deleteEventOccurrence(eventId: occ.event.id, occurrence: occ.occKey)
+            exceptions.insert(noteKey(occ.event.id, occ.occKey))
+            rsvps.removeAll { $0.eventId == occ.event.id && $0.occurrence == occ.occKey }
+            notes[noteKey(occ.event.id, occ.occKey)] = nil
+        } catch { errorText = "Couldn't delete that event." }
+    }
+
+    // The per-occurrence override, if one was saved for this date.
+    func occNote(_ eventId: UUID, _ occKey: String) -> String? { notes[noteKey(eventId, occKey)] }
+
+    // What to display for an occurrence: its own note, else the shared description.
+    func effectiveNote(_ occ: Occurrence) -> String {
+        occNote(occ.event.id, occ.occKey) ?? (occ.event.description ?? "")
+    }
+
+    private func reloadNotes() async {
+        guard let n = try? await TriviaService.eventNotes() else { return }
+        notes = Dictionary(n.map { (noteKey($0.eventId, $0.occurrence), $0.body) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    // Save (or clear) the notes for one occurrence.
+    func setNote(_ occ: Occurrence, _ body: String) async {
+        do {
+            try await TriviaService.setEventNote(eventId: occ.event.id, occurrence: occ.occKey, body: body)
+            let key = noteKey(occ.event.id, occ.occKey)
+            let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty { notes[key] = nil } else { notes[key] = trimmed }
+        } catch { errorText = "Couldn't save notes." }
+    }
+
+    // MARK: incremental realtime — patch one row instead of reloading everything.
+
+    private func refreshEvent(_ id: UUID) async {
+        guard let ev = try? await TriviaService.event(id: id) else { return }
+        if let i = events.firstIndex(where: { $0.id == id }) { events[i] = ev } else { events.append(ev) }
+        events.sort { $0.startsAt < $1.startsAt }
+        saveCache()
+    }
+    private func removeEvent(_ id: UUID) {
+        events.removeAll { $0.id == id }
+        rsvps.removeAll { $0.eventId == id }   // cascade-deleted server-side too
+        saveCache()
+    }
+    private func refreshRSVP(eventId: UUID, memberId: UUID, occurrence: String) async {
+        guard let r = try? await TriviaService.rsvp(eventId: eventId, memberId: memberId, occurrence: occurrence)
+        else { return }
+        rsvps.removeAll { $0.eventId == eventId && $0.memberId == memberId && $0.occurrence == occurrence }
+        rsvps.append(r)
+        saveCache()
+    }
+    private func removeRSVP(eventId: UUID, memberId: UUID, occurrence: String) {
+        rsvps.removeAll { $0.eventId == eventId && $0.memberId == memberId && $0.occurrence == occurrence }
+        saveCache()
     }
 
     private func subscribe() async {
@@ -96,17 +189,56 @@ final class CalendarModel {
         let rvIns = channel.postgresChange(InsertAction.self, schema: "public", table: "event_rsvps")
         let rvUpd = channel.postgresChange(UpdateAction.self, schema: "public", table: "event_rsvps")
         let rvDel = channel.postgresChange(DeleteAction.self, schema: "public", table: "event_rsvps")
+        let noteIns = channel.postgresChange(InsertAction.self, schema: "public", table: "event_occurrence_notes")
+        let noteUpd = channel.postgresChange(UpdateAction.self, schema: "public", table: "event_occurrence_notes")
+        let noteDel = channel.postgresChange(DeleteAction.self, schema: "public", table: "event_occurrence_notes")
+        let exIns = channel.postgresChange(InsertAction.self, schema: "public", table: "event_exceptions")
+        let exDel = channel.postgresChange(DeleteAction.self, schema: "public", table: "event_exceptions")
         await channel.subscribe()
+        let dec = JSONDecoder()
         listenTask = Task { [weak self] in
             await withTaskGroup(of: Void.self) { group in
-                group.addTask { for await _ in evIns { await self?.load() } }
-                group.addTask { for await _ in evUpd { await self?.load() } }
-                group.addTask { for await _ in evDel { await self?.load() } }
-                group.addTask { for await _ in rvIns { await self?.load() } }
-                group.addTask { for await _ in rvUpd { await self?.load() } }
-                group.addTask { for await _ in rvDel { await self?.load() } }
+                // Gap-fill on reconnect (fall back to a full load).
+                group.addTask {
+                    for await status in SupabaseManager.client.realtimeV2.statusChange {
+                        if case .connected = status { await self?.onReconnect() }
+                    }
+                }
+                group.addTask { for await c in evIns {
+                    if let r = try? c.decodeRecord(as: RealtimeIDRow.self, decoder: dec) { await self?.refreshEvent(r.id) }
+                    else { await self?.load() } } }
+                group.addTask { for await c in evUpd {
+                    if let r = try? c.decodeRecord(as: RealtimeIDRow.self, decoder: dec) { await self?.refreshEvent(r.id) }
+                    else { await self?.load() } } }
+                group.addTask { for await c in evDel {
+                    if let r = try? c.decodeOldRecord(as: RealtimeIDRow.self, decoder: dec) { await self?.removeEvent(r.id) }
+                    else { await self?.load() } } }
+                group.addTask { for await c in rvIns {
+                    if let r = try? c.decodeRecord(as: RealtimeRSVPRow.self, decoder: dec) {
+                        await self?.refreshRSVP(eventId: r.event_id, memberId: r.member_id, occurrence: r.occurrence)
+                    } else { await self?.load() } } }
+                group.addTask { for await c in rvUpd {
+                    if let r = try? c.decodeRecord(as: RealtimeRSVPRow.self, decoder: dec) {
+                        await self?.refreshRSVP(eventId: r.event_id, memberId: r.member_id, occurrence: r.occurrence)
+                    } else { await self?.load() } } }
+                group.addTask { for await c in rvDel {
+                    if let r = try? c.decodeOldRecord(as: RealtimeRSVPRow.self, decoder: dec) {
+                        await self?.removeRSVP(eventId: r.event_id, memberId: r.member_id, occurrence: r.occurrence)
+                    } else { await self?.load() } } }
+                group.addTask { for await _ in noteIns { await self?.reloadNotes() } }
+                group.addTask { for await _ in noteUpd { await self?.reloadNotes() } }
+                group.addTask { for await _ in noteDel { await self?.reloadNotes() } }
+                group.addTask { for await _ in exIns { await self?.reloadExceptions() } }
+                group.addTask { for await _ in exDel { await self?.reloadExceptions() } }
             }
         }
+    }
+
+    // First connect is the initial subscribe; later ones are reconnects, where we
+    // resync in case events/RSVPs changed while the socket was down.
+    private func onReconnect() async {
+        if hasConnectedOnce { await load() }
+        hasConnectedOnce = true
     }
 
     // Expand events into occurrences within [from, to].
@@ -125,9 +257,10 @@ final class CalendarModel {
             var s = e.startsAt
             var guardN = 0
             while s <= to && guardN < 500 {
-                if let uk = untilKey, CalFmt.dayKey(s) > uk { break }
-                if s.addingTimeInterval(duration) >= from {
-                    out.append(Occurrence(event: e, start: s, end: s.addingTimeInterval(duration), occKey: CalFmt.dayKey(s)))
+                let occKey = CalFmt.dayKey(s)
+                if let uk = untilKey, occKey > uk { break }
+                if !isExcluded(e.id, occKey), s.addingTimeInterval(duration) >= from {
+                    out.append(Occurrence(event: e, start: s, end: s.addingTimeInterval(duration), occKey: occKey))
                 }
                 s = next(s, e.recurrence, cal)
                 guardN += 1
@@ -178,7 +311,11 @@ final class CalendarModel {
 // MARK: - Calendar screen
 
 struct CalendarView: View {
+    // An event id to open straight into its detail (set when a Comms event card is
+    // tapped); consumed once handled.
+    @Binding var openEvent: UUID?
     @Environment(AppState.self) private var app
+    @Environment(\.scenePhase) private var scenePhase
     @State private var model = CalendarModel()
     @State private var monthAnchor = CalFmt.central.date(from: CalFmt.central.dateComponents([.year, .month], from: Date())) ?? Date()
     @State private var selectedDay = Calendar(identifier: .gregorian).startOfDay(for: Date())
@@ -186,32 +323,53 @@ struct CalendarView: View {
     @State private var editing: CalEvent?
     @State private var detail: Occurrence?
 
-    private var windowStart: Date { CalFmt.central.startOfDay(for: Date()) }
-    private var windowEnd: Date { CalFmt.central.date(byAdding: .day, value: 120, to: windowStart) ?? windowStart }
+    // Current month defaults to today (past events stay hidden), but extends back
+    // when a past day is tapped on the grid so its event becomes visible. Other
+    // months span from the 1st. Runs through a year out.
+    private var windowStart: Date {
+        let cal = CalFmt.central
+        let monthStart = cal.date(from: cal.dateComponents([.year, .month], from: monthAnchor)) ?? cal.startOfDay(for: monthAnchor)
+        guard isCurrentMonth else { return monthStart }
+        let today = cal.startOfDay(for: Date())
+        return max(monthStart, min(today, cal.startOfDay(for: selectedDay)))
+    }
+    private var windowEnd: Date {
+        CalFmt.central.date(byAdding: .month, value: 12, to: windowStart) ?? windowStart
+    }
 
-    // Each occurrence appears on every day it spans (start → end), grouped by day.
+    private var isCurrentMonth: Bool {
+        CalFmt.central.isDate(monthAnchor, equalTo: Date(), toGranularity: .month)
+    }
+
+    // One card per event, on its start day (or the window start if it began
+    // earlier and spans into view), grouped by day.
     private var agenda: [(day: Date, items: [DaySlice])] {
         let cal = CalFmt.central
         var slices: [DaySlice] = []
         for o in model.occurrences(from: windowStart, to: windowEnd) {
             let startDay = cal.startOfDay(for: o.start)
             let endDay = cal.startOfDay(for: o.end)
-            var day = startDay, n = 0
-            while day <= endDay && n < 90 {
-                if day >= windowStart && day <= windowEnd {
-                    slices.append(DaySlice(occ: o, day: day,
-                                           isStart: cal.isDate(day, inSameDayAs: startDay),
-                                           isEnd: cal.isDate(day, inSameDayAs: endDay)))
-                }
-                day = cal.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86400)
-                n += 1
-            }
+            let cardDay = max(startDay, windowStart)
+            guard cardDay <= windowEnd, endDay >= windowStart else { continue }
+            slices.append(DaySlice(occ: o, day: cardDay,
+                                   isStart: cal.isDate(cardDay, inSameDayAs: startDay),
+                                   isEnd: cal.isDate(cardDay, inSameDayAs: endDay)))
         }
         let grouped = Dictionary(grouping: slices) { CalFmt.dayKey($0.day) }
-        return grouped.keys.sorted().compactMap { key in
+        var result: [(day: Date, items: [DaySlice])] = grouped.keys.sorted().compactMap { key in
             guard let items = grouped[key], let first = items.first else { return nil }
             return (first.day, items.sorted { $0.occ.start < $1.occ.start })
         }
+        // On the current month, always include today (empty → "No Events Today")
+        // in chronological order so it anchors the view.
+        if isCurrentMonth {
+            let today = cal.startOfDay(for: Date())
+            if !result.contains(where: { cal.isDate($0.day, inSameDayAs: today) }) {
+                result.append((today, []))
+                result.sort { $0.day < $1.day }
+            }
+        }
+        return result
     }
 
     // Single-day events show a dot on their day; multi-day events show a line
@@ -246,11 +404,17 @@ struct CalendarView: View {
                 Theme.background.ignoresSafeArea()
                 ScrollViewReader { proxy in
                     ScrollView {
-                        VStack(spacing: 14) {
+                        // Lazy so a year of agenda cards only renders as it scrolls
+                        // into view — no manual "reveal 10 more" paging to stall.
+                        LazyVStack(spacing: 14) {
                             MonthGrid(monthAnchor: $monthAnchor, selectedDay: $selectedDay,
                                       dotDays: monthMarks.dots, spanDays: monthMarks.spans) { day in
                                 selectedDay = day
-                                withAnimation { proxy.scrollTo("day-\(CalFmt.dayKey(day))", anchor: .top) }
+                                // Small delay so the target day lays out before scrolling.
+                                Task {
+                                    try? await Task.sleep(for: .milliseconds(60))
+                                    withAnimation { proxy.scrollTo("day-\(CalFmt.dayKey(day))", anchor: .top) }
+                                }
                             }
                             .padding(.horizontal, 16).padding(.top, 8)
 
@@ -266,9 +430,19 @@ struct CalendarView: View {
                                         Text(CalFmt.dayHeader(section.day))
                                             .font(Theme.label(12, weight: .bold)).tracking(1).foregroundStyle(.black)
                                             .padding(.horizontal, 16)
-                                        ForEach(section.items) { slice in
-                                            EventCard(slice: slice, model: model, onOpen: { detail = slice.occ })
+                                        if section.items.isEmpty {
+                                            Text("No Events Today")
+                                                .font(Theme.label(14, weight: .medium)).foregroundStyle(.black)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                                .padding(16)
+                                                .background(Theme.surface).clipShape(RoundedRectangle(cornerRadius: 14))
+                                                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.line))
                                                 .padding(.horizontal, 16)
+                                        } else {
+                                            ForEach(section.items) { slice in
+                                                EventCard(slice: slice, model: model, onOpen: { detail = slice.occ })
+                                                    .padding(.horizontal, 16)
+                                            }
                                         }
                                     }
                                     .id("day-\(CalFmt.dayKey(section.day))")
@@ -282,14 +456,35 @@ struct CalendarView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                BareToolbarItem(.topBarLeading) { ProfileAvatarButton() }
                 ToolbarItem(placement: .principal) { StencilTitle("Special Ops", size: 20) }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showCreate = true } label: { Image(systemName: "calendar.badge.plus").foregroundStyle(.black) }
+                BareToolbarItem(.topBarTrailing) {
+                    Button { showCreate = true } label: { BarIcon("calendar.badge.plus") }
                 }
             }
             .task { model.currentMemberId = app.currentMember?.id; await model.start() }
-            .onDisappear { model.stop() }
-            .sheet(isPresented: $showCreate) { EventEditView(model: model, editing: nil).flyUpSheet() }
+            // A Comms event card asked to open a specific event — present its detail
+            // once the event is loaded (fetching first if needed), then consume it.
+            .task(id: openEvent) {
+                guard let id = openEvent else { return }
+                if !model.events.contains(where: { $0.id == id }) { await model.load() }
+                if let ev = model.events.first(where: { $0.id == id }) {
+                    detail = Occurrence(event: ev, start: ev.startsAt, end: ev.endsAt,
+                                        occKey: CalFmt.dayKey(ev.startsAt))
+                }
+                openEvent = nil
+            }
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .active else { return }
+                Task { await app.onForeground(); await model.load() }
+            }
+            .onDisappear {
+                model.stop()
+                // Leaving Ops resets to the current month with today selected.
+                monthAnchor = CalFmt.central.date(from: CalFmt.central.dateComponents([.year, .month], from: Date())) ?? Date()
+                selectedDay = Calendar(identifier: .gregorian).startOfDay(for: Date())
+            }
+            .sheet(isPresented: $showCreate) { EventEditView(model: model, editing: nil, initialDay: selectedDay).flyUpSheet() }
             .sheet(item: $editing) { ev in EventEditView(model: model, editing: ev).flyUpSheet() }
             .sheet(item: $detail) { occ in
                 EventDetailView(occ: occ, model: model,
@@ -332,7 +527,9 @@ struct MonthGrid: View {
                 Button { shift(1) } label: { Image(systemName: "chevron.right").foregroundStyle(.black) }
             }
             LazyVGrid(columns: cols, spacing: 2) {
-                ForEach(["S", "M", "T", "W", "T", "F", "S"], id: \.self) { d in
+                // Index-based id: the weekday letters repeat ("T", "S"), so id:\.self
+                // would collapse the duplicates and drop Thursday and Saturday.
+                ForEach(Array(["S", "M", "T", "W", "T", "F", "S"].enumerated()), id: \.offset) { _, d in
                     Text(d).font(Theme.label(11, weight: .bold)).foregroundStyle(Theme.textDim)
                 }
                 ForEach(Array(days.enumerated()), id: \.offset) { _, day in
@@ -439,7 +636,7 @@ struct EventCard: View {
                                 .font(Theme.label(11, weight: .bold)).foregroundStyle(Theme.cyan)
                         }
                         let c = model.counts(occ)
-                        Text("✓ \(c.yes)   ✗ \(c.no)   ? \(c.maybe)")
+                        Text("✓ \(c.yes)   ? \(c.maybe)   ✗ \(c.no)")
                             .font(Theme.label(12, weight: .bold)).foregroundStyle(.black)
                     }
                 }
@@ -473,12 +670,11 @@ struct EventCard: View {
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.line))
     }
 
-    // "5:00 PM – 8:00 PM" for a single day; for a multi-day event, per-day context.
+    // "5:00 PM to 8:00 PM" for a single day; the full start-to-end span for a
+    // multi-day event (shown on its single card).
     private var timeText: String {
-        if !occ.isMultiDay { return "\(CalFmt.time(occ.start)) – \(CalFmt.time(occ.end))" }
-        if slice.isStart { return "Starts \(CalFmt.time(occ.start)) · ends \(CalFmt.shortDate(occ.end))" }
-        if slice.isEnd { return "Ends \(CalFmt.time(occ.end))" }
-        return "All day"
+        if !occ.isMultiDay { return "\(CalFmt.time(occ.start)) to \(CalFmt.time(occ.end))" }
+        return "\(CalFmt.shortDate(occ.start)), \(CalFmt.time(occ.start)) to \(CalFmt.shortDate(occ.end)), \(CalFmt.time(occ.end))"
     }
 
     private func openInMaps(_ location: String) {
@@ -545,6 +741,7 @@ struct EventDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var confirmDelete = false
+    @State private var showNotesEditor = false
 
     var body: some View {
         NavigationStack {
@@ -576,15 +773,9 @@ struct EventDetailView: View {
                                     }
                                 }
                                 Text("Added by \(occ.event.creatorName)").font(Theme.label(12)).foregroundStyle(.black)
-                            }
-                        }
 
-                        if let desc = occ.event.description, !desc.isEmpty {
-                            FieldPanel {
-                                VStack(alignment: .leading, spacing: 10) {
-                                    Text("EVENT NOTES").font(Theme.label(12, weight: .bold)).tracking(1).foregroundStyle(.black)
-                                    EventNotesView(text: desc)
-                                }
+                                // Notes live in this same card, edited via the one pencil above.
+                                notesSection
                             }
                         }
 
@@ -626,20 +817,61 @@ struct EventDetailView: View {
             .toolbar {
                 ToolbarItem(placement: .principal) { StencilTitle("Special Event", size: 20) }
             }
-            .alert("Delete this event?", isPresented: $confirmDelete) {
+            .confirmationDialog("Delete event?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                if occ.event.recurrence != .none {
+                    Button("Delete This Event Only", role: .destructive) {
+                        Task { await model.deleteOccurrence(occ); dismiss() }
+                    }
+                    Button("Delete All Events in Series", role: .destructive) {
+                        Task { await model.delete(occ.event); dismiss() }
+                    }
+                } else {
+                    Button("Delete", role: .destructive) {
+                        Task { await model.delete(occ.event); dismiss() }
+                    }
+                }
                 Button("Cancel", role: .cancel) {}
-                Button("Delete", role: .destructive) { Task { await model.delete(occ.event); dismiss() } }
             } message: {
-                Text(occ.event.recurrence == .none ? "This removes the event and its RSVPs." : "This removes the whole repeating series and its RSVPs.")
+                Text(occ.event.recurrence == .none
+                     ? "This removes the event and its RSVPs."
+                     : "This is a repeating event. Delete just this date, or the whole series?")
+            }
+            .sheet(isPresented: $showNotesEditor) {
+                EventNotesEditView(model: model, occ: occ).flyUpSheet()
+            }
+        }
+    }
+
+    // Notes shown inside the details card, with their own Add/Edit button (separate
+    // from the details pencil above). Others see notes only when present.
+    @ViewBuilder
+    private var notesSection: some View {
+        let desc = model.effectiveNote(occ)
+        let hasNotes = !desc.isEmpty
+        if hasNotes || canManage {
+            Divider().overlay(Theme.oliveDrab).padding(.top, 4)
+            HStack {
+                Text("EVENT NOTES").font(Theme.label(12, weight: .bold)).tracking(1).foregroundStyle(.black)
+                Spacer()
+                if canManage {
+                    Button(hasNotes ? "Edit Notes" : "Add Notes") { showNotesEditor = true }
+                        .font(Theme.label(13, weight: .bold)).foregroundStyle(Theme.cyan)
+                }
+            }
+            .padding(.top, 4)
+            if hasNotes {
+                EventNotesView(text: desc)
+            } else {
+                Text("No notes yet.").font(Theme.label(14)).foregroundStyle(Theme.textDim)
             }
         }
     }
 
     private var dateLine: String {
         if occ.isMultiDay {
-            return "\(CalFmt.shortDate(occ.start)), \(CalFmt.time(occ.start)) → \(CalFmt.shortDate(occ.end)), \(CalFmt.time(occ.end))"
+            return "\(CalFmt.shortDate(occ.start)), \(CalFmt.time(occ.start)) to \(CalFmt.shortDate(occ.end)), \(CalFmt.time(occ.end))"
         }
-        return "\(CalFmt.dayHeader(occ.start).capitalized) · \(CalFmt.time(occ.start)) – \(CalFmt.time(occ.end))"
+        return "\(CalFmt.dayHeader(occ.start).capitalized), \(CalFmt.time(occ.start)) to \(CalFmt.time(occ.end))"
     }
 
     private func openInMaps(_ location: String) {
@@ -664,11 +896,68 @@ struct EventDetailView: View {
         }
     }
 
-    private func badge(_ s: RSVPStatus) -> String {
-        switch s { case .yes: return "Going"; case .no: return "Can't"; case .maybe: return "Maybe" }
-    }
+    private func badge(_ s: RSVPStatus) -> String { s.label }   // Yes / Maybe / No, matching the buttons
     private func color(_ s: RSVPStatus) -> Color {
         switch s { case .yes: return Theme.cyan; case .no: return Theme.red; case .maybe: return Avatars.badgeGreen }
+    }
+}
+
+// MARK: - Notes editor (per-occurrence, separate from the details edit)
+
+struct EventNotesEditView: View {
+    let model: CalendarModel
+    let occ: Occurrence
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var working = false
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Theme.background.ignoresSafeArea()
+                ScrollView {
+                    VStack(spacing: 16) {
+                        FieldPanel {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text(occ.event.title).font(Theme.label(17, weight: .bold)).foregroundStyle(.black)
+                                if occ.event.recurrence != .none {
+                                    Text("These notes apply to \(CalFmt.shortDate(occ.start)) only.")
+                                        .font(Theme.label(11, weight: .bold)).foregroundStyle(Theme.cyan)
+                                }
+                                Text("Start a line with “- ” for bullet points.")
+                                    .font(Theme.label(11)).foregroundStyle(Theme.textDim)
+                                CursorStableTextEditor(text: $text, size: 15)
+                                    .frame(minHeight: 200)
+                                    .padding(8).background(Theme.surfaceHi)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line))
+                            }
+                        }
+                        Button {
+                            working = true
+                            Task { await model.setNote(occ, text); working = false; dismiss() }
+                        } label: {
+                            if working { ProgressView().tint(.black) } else { Text("SAVE NOTES") }
+                        }
+                        .buttonStyle(JoeButtonStyle())
+                        .disabled(working)
+                    }
+                    .padding(20)
+                }
+                .scrollDismissesKeyboard(.immediately)
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) { StencilTitle("Event Notes", size: 20) }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundStyle(.black)
+                    }.accessibilityLabel("Cancel")
+                }
+            }
+            .dismissKeyboardOnTap()
+            .onAppear { text = model.effectiveNote(occ) }
+        }
     }
 }
 
@@ -677,11 +966,11 @@ struct EventDetailView: View {
 struct EventEditView: View {
     let model: CalendarModel
     let editing: CalEvent?
+    var initialDay: Date? = nil   // date the user had selected on the calendar (create mode)
     @Environment(AppState.self) private var app
     @Environment(\.dismiss) private var dismiss
 
     @State private var title = ""
-    @State private var description = ""
     @State private var location = ""
     @State private var start = Date()
     @State private var end = Date().addingTimeInterval(3600)
@@ -703,23 +992,20 @@ struct EventEditView: View {
                                 inputField($title)
                                 fieldLabel("LOCATION")
                                 inputField($location)
-                                fieldLabel("EVENT NOTES")
-                                Text("Start a line with “- ” for bullet points.")
-                                    .font(Theme.label(11)).foregroundStyle(Theme.textDim)
-                                TextEditor(text: $description)
-                                    .frame(minHeight: 160).scrollContentBackground(.hidden)
-                                    .padding(8).background(Theme.surfaceHi)
-                                    .foregroundStyle(Theme.textPrimary)
-                                    .font(Theme.label(15))
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line))
                             }
                         }
                         FieldPanel {
                             VStack(alignment: .leading, spacing: 12) {
-                                DatePicker("Starts", selection: $start).tint(Theme.cyan)
+                                DatePicker("Starts", selection: Binding(
+                                    get: { start },
+                                    set: { newStart in
+                                        // Move the end by the same amount so changing the start's
+                                        // date keeps the event's duration and times intact.
+                                        end = end.addingTimeInterval(newStart.timeIntervalSince(start))
+                                        start = newStart
+                                    }
+                                )).tint(Theme.cyan)
                                     .foregroundStyle(.black).font(Theme.label(15))
-                                    .onChange(of: start) { _, s in if end < s { end = s.addingTimeInterval(3600) } }
                                 DatePicker("Ends", selection: $end, in: start...).tint(Theme.cyan)
                                     .foregroundStyle(.black).font(Theme.label(15))
                                 Divider().overlay(Theme.oliveDrab)
@@ -747,17 +1033,31 @@ struct EventEditView: View {
                     }
                     .padding(20)
                 }
+                .scrollDismissesKeyboard(.immediately)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .principal) { StencilTitle(editing == nil ? "New Event" : "Edit Event", size: 20) } }
+            .dismissKeyboardOnTap()
             .onAppear(perform: prime)
         }
     }
 
     private func prime() {
-        guard let e = editing else { return }
+        guard let e = editing else {
+            // Create mode: default to the day selected on the calendar, keeping
+            // the current time of day.
+            if let day = initialDay {
+                let cal = CalFmt.central
+                let t = cal.dateComponents([.hour, .minute], from: Date())
+                var comps = cal.dateComponents([.year, .month, .day], from: day)
+                comps.hour = t.hour; comps.minute = t.minute
+                let s = cal.date(from: comps) ?? day
+                start = s
+                end = s.addingTimeInterval(3600)
+            }
+            return
+        }
         title = e.title
-        description = e.description ?? ""
         location = e.location ?? ""
         start = e.startsAt
         end = e.endsAt
@@ -773,16 +1073,21 @@ struct EventEditView: View {
         Task {
             do {
                 if let e = editing {
-                    try await TriviaService.updateEvent(id: e.id, title: title.trimmed, description: description, location: location.trimmed,
+                    // Notes are edited separately (per occurrence), so leave the
+                    // event's shared description untouched here.
+                    try await TriviaService.updateEvent(id: e.id, title: title.trimmed, description: e.description, location: location.trimmed,
                                                         startsAt: start, endsAt: end, recurrence: recurrence, recurrenceUntil: untilStr)
                 } else {
-                    try await TriviaService.createEvent(createdBy: me, title: title.trimmed, description: description, location: location.trimmed,
+                    try await TriviaService.createEvent(createdBy: me, title: title.trimmed, description: nil, location: location.trimmed,
                                                         startsAt: start, endsAt: end, recurrence: recurrence, recurrenceUntil: untilStr)
                 }
                 await model.load()
                 dismiss()
             } catch {
-                errorText = "Couldn't save the event."
+                // The write may actually have gone through (a lost response), so
+                // refresh and tell the user to check before creating a duplicate.
+                await model.load()
+                errorText = "Couldn't confirm the event saved. Check the calendar before creating it again."
             }
             working = false
         }

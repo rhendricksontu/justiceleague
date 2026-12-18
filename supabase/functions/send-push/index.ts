@@ -72,31 +72,52 @@ Deno.serve(async (req) => {
   let messageId = "";
   let eventId = "";
   let questionId = "";
+  let responseId = "";
   let championMonth = "";
   let kind = "";
   let evTitle = "";
   let evStart = "";
   let evEnd = "";
+  let payloadExclude = "";
+  let payloadOnlyMembers: string[] | null = null;
+  let bibleDay = "";
+  let biblePassages = "";
+  let bibleDate = "";   // "2027-01-01"
   try {
     const body = await req.json();
     messageId = String(body?.message_id ?? "");
     eventId = String(body?.event_id ?? "");
     questionId = String(body?.question_id ?? "");
+    responseId = String(body?.response_id ?? "");
     championMonth = String(body?.champion_month ?? "");
     kind = String(body?.kind ?? "");
     evTitle = String(body?.event_title ?? "");
     evStart = String(body?.starts_at ?? "");
     evEnd = String(body?.ends_at ?? "");
+    payloadExclude = String(body?.exclude_member ?? "");
+    payloadOnlyMembers = Array.isArray(body?.only_members) ? body.only_members.map(String) : null;
+    bibleDay = String(body?.bible_day ?? "");
+    biblePassages = String(body?.passages ?? "");
+    bibleDate = String(body?.reading_date ?? "");
   } catch {
     return new Response("bad_request", { status: 400 });
   }
-  if (!messageId && !eventId && !questionId && !championMonth && kind !== "deleted") {
+  const isBible = kind === "bible_morning" || kind === "bible_nudge";
+  if (!messageId && !eventId && !questionId && !responseId && !championMonth &&
+      kind !== "deleted" && kind !== "pickem_slate" && !isBible) {
     return new Response("no_id", { status: 400 });
   }
 
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+
+  // Global kill switch — pause all pushes without an app update. Fail-open: if the
+  // flag can't be read, pushes go out as normal.
+  const { data: cfg } = await admin.from("app_config").select("pushes_paused").maybeSingle();
+  if (cfg?.pushes_paused) {
+    return new Response(JSON.stringify({ paused: true }), { status: 200 });
+  }
 
   // Event date line (Central): "Mon D · 6:00 PM", or "Mon D – Mon D" for multi-day.
   const TZ = "America/Chicago";
@@ -107,15 +128,22 @@ Deno.serve(async (req) => {
     if (endISO) {
       const end = new Date(endISO);
       const sameDay = start.toLocaleDateString("en-US", { timeZone: TZ }) === end.toLocaleDateString("en-US", { timeZone: TZ });
-      if (!sameDay) return `${dayOf(start)} – ${dayOf(end)}`;
+      if (!sameDay) return `${dayOf(start)} to ${dayOf(end)}`;
     }
-    return `${dayOf(start)} · ${timeOf(start)}`;
+    return `${dayOf(start)} at ${timeOf(start)}`;
   }
 
-  let title = "The League";
+  let title = "Justice League";
   let preview = "";
   let excludeMember: string | null = null;
+  let onlyMember: string | null = null;   // when set, deliver ONLY to this member
+  let onlyMembers: string[] | null = null;   // when set, deliver ONLY to these members
+  let tapRoute: string | null = null;     // tab to open when the notification is tapped
   let threadId = "league-comms";
+  // Comms messages get the branded "comms signal" tone so a chat message is
+  // recognizable by ear; trivia/events stay on the default sound. Falls back to
+  // the system default automatically on any build that lacks the bundled file.
+  let sound = "default";
 
   if (championMonth) {
     const { data: winners } = await admin
@@ -126,8 +154,9 @@ Deno.serve(async (req) => {
     const names = (winners as { display_name: string }[]).map((w) => w.display_name).sort().join(" & ");
     const monthLabel = new Date(`${championMonth}T12:00:00Z`).toLocaleString("en-US", { timeZone: TZ, month: "long", year: "numeric" });
     title = "Champion Crowned";
-    preview = `${names} — ${monthLabel} champion`;
+    preview = `${names}, ${monthLabel} champion`;
     threadId = "league-intel";           // everyone hears, including the champion
+    tapRoute = "intel";
   } else if (questionId) {
     const { data: q } = await admin
       .from("trivia_questions")
@@ -140,15 +169,17 @@ Deno.serve(async (req) => {
       preview = "See how you did.";
     } else {
       title = "New Trivia Question";
-      preview = ((q.prompt as string) ?? "").slice(0, 180);
+      preview = "Get your answer in.";
     }
     excludeMember = q.created_by as string | null;   // the master who posted it
     threadId = "league-intel";
+    tapRoute = "intel";
   } else if (kind === "deleted") {
     // The row is gone, so the trigger passes the details in the payload.
     title = `Event Cancelled: ${evTitle || "Event"}`;
     preview = evStart ? eventDates(evStart, evEnd || undefined) : "This event was cancelled.";
     threadId = "league-events";          // everyone hears, including the creator
+    tapRoute = "ops";
   } else if (eventId) {
     const { data: ev } = await admin
       .from("events")
@@ -160,6 +191,47 @@ Deno.serve(async (req) => {
     preview = eventDates(ev.starts_at as string, ev.ends_at as string | undefined);
     excludeMember = ev.created_by as string | null;
     threadId = "league-events";
+    tapRoute = "ops";
+  } else if (kind === "pickem_slate") {
+    // Bookie manually notifying the group that new pick 'ems are up. The RPC only
+    // includes members who still have an open pick to make (and not the sender).
+    title = "Get your picks in.";
+    preview = "";   // title says it all — everyone knows where to pick
+    onlyMembers = payloadOnlyMembers ?? [];
+    threadId = "league-comms";
+    tapRoute = "mwr";   // tapping opens the MWR tab
+  } else if (isBible) {
+    // Bible Recap reminders (from the hourly bible_push_tick cron). References only —
+    // API.Bible's terms don't allow copyrighted Scripture text in a push.
+    // "Friday, January 1" (a calendar date, so format it at noon UTC to avoid shifting).
+    const dateLabel = /^\d{4}-\d{2}-\d{2}$/.test(bibleDate)
+      ? new Date(`${bibleDate}T12:00:00Z`).toLocaleString("en-US",
+          { timeZone: "UTC", weekday: "long", month: "long", day: "numeric" })
+      : "";
+    if (kind === "bible_morning") {
+      title = dateLabel ? `Day ${bibleDay}: ${dateLabel}` : `Day ${bibleDay}: Today's Reading`;
+      preview = biblePassages;
+    } else {
+      title = "Don't forget today's reading";
+      preview = dateLabel
+        ? `${dateLabel}. Day ${bibleDay}: ${biblePassages}`
+        : `Day ${bibleDay}: ${biblePassages}`;
+    }
+    onlyMembers = payloadOnlyMembers ?? [];
+    threadId = "league-bible";
+    tapRoute = "bible";
+  } else if (responseId) {
+    const { data: resp } = await admin
+      .from("trivia_responses")
+      .select("id, member_id, members!trivia_responses_member_id_fkey(display_name)")
+      .eq("id", responseId)
+      .maybeSingle();
+    if (!resp) return new Response("response_not_found", { status: 404 });
+    title = (resp.members as { display_name?: string } | null)?.display_name ?? "Someone";
+    preview = "Trivia Answer Submitted";
+    excludeMember = resp.member_id as string;   // the member who answered
+    threadId = "league-intel";
+    tapRoute = "intel";
   } else {
     const { data: msg } = await admin
       .from("messages")
@@ -170,11 +242,18 @@ Deno.serve(async (req) => {
     title = (msg.members as { display_name?: string } | null)?.display_name ?? "Someone";
     preview = "New Message";
     excludeMember = msg.member_id as string;
+    sound = "comms.caf";
+    tapRoute = "comms";
   }
 
-  // Everyone else's devices.
-  let query = admin.from("device_tokens").select("token");
-  if (excludeMember) query = query.neq("member_id", excludeMember);
+  // Everyone else's devices, tagged with the member so we can badge per person.
+  let query = admin.from("device_tokens").select("token, member_id");
+  if (onlyMembers) {
+    // Explicit recipient list (e.g. pick 'em: only members with missing picks).
+    if (onlyMembers.length === 0) return new Response(JSON.stringify({ sent: 0, no_targets: true }), { status: 200 });
+    query = query.in("member_id", onlyMembers);
+  } else if (onlyMember) query = query.eq("member_id", onlyMember);
+  else if (excludeMember) query = query.neq("member_id", excludeMember);
   const { data: tokens } = await query;
   if (!tokens || tokens.length === 0) return new Response("no_devices", { status: 200 });
 
@@ -185,18 +264,26 @@ Deno.serve(async (req) => {
   const key = await importKey(APNS_PRIVATE_KEY);
   const jwt = await makeProviderToken(key);
 
-  const payload = JSON.stringify({
-    aps: {
-      alert: { title, body: preview },
-      sound: "default",
-      badge: 1,
-      "thread-id": threadId,
-    },
-  });
+  // Each recipient's real unread total (Comms + Ops + Intel) for the app icon.
+  const badgeByMember = new Map<string, number>();
+  const memberIds = [...new Set(tokens.map((t) => t.member_id as string).filter(Boolean))];
+  await Promise.all(memberIds.map(async (mid) => {
+    const { data } = await admin.rpc("unread_badge_for", { p_member: mid });
+    badgeByMember.set(mid, typeof data === "number" ? data : 0);
+  }));
 
   let sent = 0;
   const stale: string[] = [];
-  await Promise.all(tokens.map(async ({ token }) => {
+  await Promise.all(tokens.map(async ({ token, member_id }) => {
+    const payload = JSON.stringify({
+      aps: {
+        alert: { title, body: preview },
+        sound,
+        badge: badgeByMember.get(member_id as string) ?? 0,
+        "thread-id": threadId,
+      },
+      ...(tapRoute ? { route: tapRoute } : {}),
+    });
     const res = await fetch(`${APNS_HOST}/3/device/${token}`, {
       method: "POST",
       headers: {

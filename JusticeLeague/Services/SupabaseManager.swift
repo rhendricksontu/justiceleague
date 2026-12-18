@@ -1,6 +1,23 @@
 import Foundation
 import Supabase
 
+// Fetch every row of a query that could exceed PostgREST's default 1000-row cap, by
+// paging with `.range(...)` until a short page comes back. The closure builds one page
+// (it must apply a deterministic `.order(...)` so pages don't overlap). Use this for any
+// unbounded read on a table that grows over time (events, matchups, rsvps, etc.).
+func fetchAllPages<T: Decodable>(pageSize: Int = 1000,
+                                 _ page: (_ from: Int, _ to: Int) async throws -> [T]) async rethrows -> [T] {
+    var all: [T] = []
+    var from = 0
+    while true {
+        let rows = try await page(from, from + pageSize - 1)
+        all += rows
+        if rows.count < pageSize { break }
+        from += pageSize
+    }
+    return all
+}
+
 // Shared Supabase client. A custom decoder handles both plain DATE columns
 // ("2026-07-05") and full timestamptz values coming back from Postgres.
 enum SupabaseManager {

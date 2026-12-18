@@ -3,34 +3,166 @@ import Supabase
 
 struct MainTabView: View {
     @Environment(AppState.self) private var app
-    @State private var selection = 4   // Comms
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var selection = 7   // Bible (first tab, opens on launch)
+    // An event id tapped from a Comms card, to open directly in the Ops tab.
+    @State private var pendingOpsEvent: UUID?
+    @ObservedObject private var pushRouter = PushRouter.shared
+
+    @StateObject private var keyboard = KeyboardWatcher()
+
+    // Tab order for the custom bar. Tags are unchanged from the old system tab bar so
+    // badge/read logic, push routes and START_TAB keep working.
+    private var tabItems: [JoeTabItem] {
+        [
+            JoeTabItem(tag: 7, title: "Bible", icon: "book.fill", badge: app.bibleTodo),
+            JoeTabItem(tag: 2, title: "Memos", icon: "doc.text.fill"),
+            JoeTabItem(tag: 4, title: "Comms", icon: "bubble.left.and.bubble.right.fill", badge: app.chatUnread),
+            JoeTabItem(tag: 5, title: "Ops", icon: "calendar", badge: app.eventsUnread),
+            JoeTabItem(tag: 0, title: "Intel", icon: "target", badge: app.triviaUnread),
+            JoeTabItem(tag: 6, title: "MWR", icon: "trophy.fill", badge: app.pickemTodo),
+        ]
+    }
+
+    // A system TabView with more than 5 tabs moves the extras into a "More"
+    // navigation stack (with its own back button) even when the bar is hidden. So
+    // the last two tabs (MWR, Ops) share one outer slot and live in a small inner
+    // TabView. Neither TabView exceeds 5, every tab keeps its normal appear/disappear
+    // behavior and state, and JoeTabBar drives both through `selection`.
+    private static let groupSlot = 99
+    private static let innerTabs: Set<Int> = [6, 5]
+    @State private var lastInnerTab = 6
+
+    private var outerSelection: Binding<Int> {
+        Binding(
+            get: { Self.innerTabs.contains(selection) ? Self.groupSlot : selection },
+            set: { selection = ($0 == Self.groupSlot) ? lastInnerTab : $0 }
+        )
+    }
+    private var innerSelection: Binding<Int> {
+        Binding(
+            get: { Self.innerTabs.contains(selection) ? selection : lastInnerTab },
+            set: { lastInnerTab = $0; selection = $0 }
+        )
+    }
 
     var body: some View {
-        TabView(selection: $selection) {
-            ChatView()
-                .tabItem { Label("Comms", systemImage: "bubble.left.and.bubble.right.fill") }.tag(4)
-                .badge(app.chatUnread)
+        // The system tab bar is hidden on every tab (it can only show 5 on iPhone);
+        // JoeTabBar below shows all six.
+        TabView(selection: outerSelection) {
+            ChatView(onOpenIntel: { selection = 0 },
+                     onOpenOps: { eventId in selection = 5; pendingOpsEvent = eventId },
+                     onOpenSports: { selection = 6 })
+                .tag(4)
+                .toolbar(.hidden, for: .tabBar)
 
-            CalendarView()
-                .tabItem { Label("Ops", systemImage: "calendar") }.tag(5)
+            MemoView()
+                .tag(2)
+                .toolbar(.hidden, for: .tabBar)
+
+            BibleView()
+                .tag(7)
+                .toolbar(.hidden, for: .tabBar)
 
             TodayView()
-                .tabItem { Label("Intel", systemImage: "target") }.tag(0)
+                .tag(0)
+                .toolbar(.hidden, for: .tabBar)
 
-            AdminView()
-                .tabItem { Label("Soldiers", systemImage: "person.3.fill") }.tag(2)
+            TabView(selection: innerSelection) {
+                SportsView()
+                    .tag(6)
+                    .toolbar(.hidden, for: .tabBar)
 
-            ProfileView()
-                .tabItem { Label("Me", systemImage: "person.crop.circle") }.tag(3)
+                CalendarView(openEvent: $pendingOpsEvent)
+                    .tag(5)
+                    .toolbar(.hidden, for: .tabBar)
+            }
+            .tag(Self.groupSlot)
+            .toolbar(.hidden, for: .tabBar)
+        }
+        .onChange(of: selection) { _, tab in
+            if Self.innerTabs.contains(tab) { lastInnerTab = tab }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !keyboard.isVisible {
+                VStack(spacing: 8) {
+                    NowPlayingBar()          // Bible Recap podcast, while one is loaded
+                    JoeTabBar(items: tabItems, selection: $selection)
+                }
+            }
+        }
+        .sheet(isPresented: Binding(get: { RecapAudioPlayer.shared.showPlayer },
+                                    set: { RecapAudioPlayer.shared.showPlayer = $0 })) {
+            RecapPlayerView()
+                .presentationDetents([.fraction(0.7), .large])
+                .presentationDragIndicator(.hidden)
         }
         .task { await app.refreshMember() }
-        .task { await app.refreshChatUnread() }
+        .task { await app.refreshBadges() }
         .task { await watchChatBadge() }
+        .task { await watchEventBadge() }
+        .task { await watchTriviaBadge() }
+        .task { await watchReconnect() }
+        .task { await ClownStore.shared.start() }
+        // Track whether Comms is actively on-screen so an incoming Comms push isn't
+        // a redundant banner on top of the message already appearing in the chat.
+        .onAppear { AppFocus.isViewingComms = (scenePhase == .active && selection == 4) }
+        // A tapped push may want to open a specific tab (handled on launch + live).
+        .onAppear { applyPushRoute(pushRouter.pendingRoute) }
+        .onChange(of: pushRouter.pendingRoute) { _, route in applyPushRoute(route) }
+        // Opening a tab clears that section's badge.
+        .onChange(of: selection) { _, tab in
+            AppFocus.isViewingComms = (scenePhase == .active && tab == 4)
+            Task { await markRead(for: tab) }
+        }
+        // Returning to the app: refresh the auth token first (so nothing loads
+        // against a stale session), then re-sync badges and clear the tab in view.
+        .onChange(of: scenePhase) { _, phase in
+            AppFocus.isViewingComms = (phase == .active && selection == 4)
+            guard phase == .active else { return }
+            Task { await app.onForeground(); await app.refreshBadges(); await markRead(for: selection) }
+        }
         #if DEBUG
         .onAppear {
             if let t = ProcessInfo.processInfo.environment["START_TAB"], let i = Int(t) { selection = i }
         }
         #endif
+    }
+
+    private func markRead(for tab: Int) async {
+        switch tab {
+        case 4: await app.markChatRead()
+        case 5: await app.markEventsRead()
+        case 0: await app.markTriviaRead()
+        default: break
+        }
+    }
+
+    // Map a tapped-push route to its tab, then consume it.
+    private func applyPushRoute(_ route: String?) {
+        guard let route else { return }
+        switch route {
+        case "mwr":      selection = 6
+        case "intel":    selection = 0
+        case "ops":      selection = 5
+        case "comms":    selection = 4
+        case "memo":     selection = 2
+        case "bible":    selection = 7
+        default: break
+        }
+        pushRouter.pendingRoute = nil
+    }
+
+    // Any inserts missed while the realtime socket was down would leave the badges
+    // undercounting, so recompute them from the server whenever it reconnects.
+    private func watchReconnect() async {
+        var seenConnected = false
+        for await status in SupabaseManager.client.realtimeV2.statusChange {
+            if case .connected = status {
+                if seenConnected { await app.refreshBadges() }
+                seenConnected = true
+            }
+        }
     }
 
     // Keep the unread badge live even when the Comms tab isn't open.
@@ -48,7 +180,38 @@ struct MainTabView: View {
             }
         }
     }
+
+    // Light the Ops badge when someone else adds an event.
+    private func watchEventBadge() async {
+        let channel = SupabaseManager.client.channel("badge:events")
+        let inserts = channel.postgresChange(InsertAction.self, schema: "public", table: "events")
+        await channel.subscribe()
+        for await change in inserts {
+            guard let row = try? change.decodeRecord(as: RealtimeCreatedByRow.self, decoder: JSONDecoder())
+            else { continue }
+            if row.created_by != app.currentMember?.id && selection != 5 {
+                app.eventsUnread += 1
+            }
+        }
+    }
+
+    // Light the Intel badge when the master posts a new question.
+    private func watchTriviaBadge() async {
+        let channel = SupabaseManager.client.channel("badge:trivia")
+        let inserts = channel.postgresChange(InsertAction.self, schema: "public", table: "trivia_questions")
+        await channel.subscribe()
+        for await change in inserts {
+            guard let row = try? change.decodeRecord(as: RealtimeCreatedByRow.self, decoder: JSONDecoder())
+            else { continue }
+            if row.created_by != app.currentMember?.id && selection != 0 {
+                app.triviaUnread += 1
+            }
+        }
+    }
 }
+
+// Minimal realtime row shape: just enough to skip the current member's own inserts.
+struct RealtimeCreatedByRow: Decodable { let created_by: UUID? }
 
 struct ProfileView: View {
     @Environment(AppState.self) private var app
@@ -65,16 +228,17 @@ struct ProfileView: View {
                     if let m = app.currentMember {
                         FieldPanel {
                             HStack(spacing: 14) {
-                                LabeledAvatar(avatarId: m.avatar, size: 64, nameSize: 12)
+                                LabeledAvatar(avatarId: m.avatar, size: 64, nameSize: 12, memberId: m.id)
                                 VStack(alignment: .leading, spacing: 6) {
                                     StencilTitle(m.displayName, size: 20, solid: true)
                                     Text(PhoneUtil.pretty(m.phone))
                                         .font(Theme.label(15))
                                         .foregroundStyle(.black)
-                                    if m.isAdmin || m.isTriviaMaster {
+                                    if m.isAdmin || m.isTriviaMaster || m.isBookie {
                                         HStack(spacing: 8) {
                                             if m.isAdmin { RoleTag(text: "ADMIN") }
                                             if m.isTriviaMaster { RoleTag(text: "TRIVIA") }
+                                            if m.isBookie { RoleTag(text: "BOOKIE") }
                                         }
                                         .padding(.top, 2)
                                     }
@@ -90,6 +254,23 @@ struct ProfileView: View {
                         }
                     }
 
+                    // Special Forces (the roster / admin screen) — moved here from the
+                    // tab bar, which now holds the Memo tab.
+                    NavigationLink {
+                        AdminView()
+                    } label: {
+                        FieldPanel {
+                            HStack(spacing: 14) {
+                                Image(systemName: "person.3.fill")
+                                    .font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.cyan)
+                                Text("Special Forces").font(Theme.label(16, weight: .bold)).foregroundStyle(.black)
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(.black)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+
                     Spacer()
                     Button("SIGN OUT") { Task { await app.signOut() } }
                         .buttonStyle(JoeButtonStyle(tint: Theme.red, fg: Theme.onPrimary))
@@ -98,8 +279,31 @@ struct ProfileView: View {
                 .padding(.bottom, 30)
             }
             .sheet(isPresented: $showEdit) { EditProfileView().flyUpSheet() }
-            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
+            // Swipe down to dismiss (no Done button), matching the app's other modals.
+            // Re-fetch so the profile reflects the latest data (e.g. an avatar
+            // assigned outside this session) instead of the cached login snapshot.
+            .task { await app.refreshMember() }
         }
+    }
+}
+
+// Top-left profile button — the member's own avatar (clown-aware); opens their
+// profile as a sheet. Replaces the old "Me" tab.
+struct ProfileAvatarButton: View {
+    @Environment(AppState.self) private var app
+    @State private var show = false
+    var body: some View {
+        // The glass chip is removed at the toolbar level (BareToolbarItem); a plain
+        // button keeps the avatar sitting on the bar with a soft raised shadow.
+        Button { show = true } label: {
+            AvatarBadge(avatar: Avatars.find(app.currentMember?.avatar), size: 32,
+                        memberId: app.currentMember?.id)
+                .shadow(color: Theme.ink.opacity(0.28), radius: 2, x: 0, y: 1)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Your profile")
+        .sheet(isPresented: $show) { ProfileView().flyUpSheet() }
     }
 }
 
@@ -131,7 +335,7 @@ struct EditProfileView: View {
                                 Divider().overlay(Theme.oliveDrab)
                                 Button { showAvatar = true } label: {
                                     HStack(spacing: 14) {
-                                        AvatarBadge(avatar: Avatars.find(app.currentMember?.avatar), size: 56)
+                                        AvatarBadge(avatar: Avatars.find(app.currentMember?.avatar), size: 56, memberId: app.currentMember?.id)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(Avatars.find(app.currentMember?.avatar)?.name ?? "Choose Avatar")
                                                 .font(Theme.label(16, weight: .bold))
@@ -157,7 +361,7 @@ struct EditProfileView: View {
                             working = true
                             Task {
                                 if await app.updateMyProfile(name: name.trimmed, phone: e164) { dismiss() }
-                                else { errorText = "Couldn't save — is that phone number already used?" }
+                                else { errorText = "Couldn't save. Is that phone number already in use?" }
                                 working = false
                             }
                         } label: {
@@ -168,11 +372,13 @@ struct EditProfileView: View {
                     }
                     .padding(20)
                 }
+                .scrollDismissesKeyboard(.immediately)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) { StencilTitle("Edit Profile", size: 20) }
             }
+            .dismissKeyboardOnTap()
             .onAppear {
                 if let m = app.currentMember {
                     name = m.displayName

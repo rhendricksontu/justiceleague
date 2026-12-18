@@ -19,3 +19,6 @@ supabase/.branches/
 
 # Secrets (none currently — anon key is public; service key never committed)
 .env
+
+# Exported app builds
+*.ipa

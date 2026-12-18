@@ -10,7 +10,7 @@ enum Theme {
     static let line         = Color(hex: 0xD6CFBE) // hairline borders
 
     static let ink          = Color(hex: 0x17181C) // logo/heading near-black
-    static let red          = Color(hex: 0xE4002B) // Joe red — primary action
+    static let red          = Color(hex: 0xD2042D) // cherry red — primary action
     static let cyan         = Color(hex: 0x009FCB) // Joe star blue
     static let gold         = Color(hex: 0xC1912E) // medals only
     static let oliveDrab    = Color(hex: 0x4E5C2A) // military green accent
@@ -28,6 +28,30 @@ enum Theme {
     static func block(_ size: CGFloat) -> Font { stencil(size) }
     static func label(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
         .system(size: size, weight: weight, design: .rounded)
+    }
+}
+
+// A leading/trailing bar item without the iOS 26 "Liquid Glass" chip behind it,
+// so the icon sits directly on the nav background. No-op styling on iOS < 26.
+@ToolbarContentBuilder
+func BareToolbarItem<Content: View>(_ placement: ToolbarItemPlacement,
+                                    @ViewBuilder content: () -> Content) -> some ToolbarContent {
+    if #available(iOS 26.0, *) {
+        ToolbarItem(placement: placement) { content() }
+            .sharedBackgroundVisibility(.hidden)
+    } else {
+        ToolbarItem(placement: placement) { content() }
+    }
+}
+
+// A toolbar icon that reads as "raised" on the bare bar: black glyph + soft shadow.
+struct BarIcon: View {
+    let systemName: String
+    init(_ systemName: String) { self.systemName = systemName }
+    var body: some View {
+        Image(systemName: systemName)
+            .foregroundStyle(.black)
+            .shadow(color: Theme.ink.opacity(0.28), radius: 2, x: 0, y: 1)
     }
 }
 
@@ -217,14 +241,16 @@ struct JoeWordmark: View {
     }
 }
 
-// White card with a hairline border and soft shadow on the light field.
+// White card with a hairline border and soft shadow on the light field. Pass a
+// `background` to tint the card (e.g. green/red for a won/lost pick 'em).
 struct FieldPanel<Content: View>: View {
+    var background: Color = Theme.surface
     @ViewBuilder var content: Content
     var body: some View {
         content
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.surface)
+            .background(background)
             .clipShape(RoundedRectangle(cornerRadius: 14))
             .overlay(
                 RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.line, lineWidth: 1)

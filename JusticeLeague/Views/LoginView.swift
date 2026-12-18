@@ -22,7 +22,7 @@ struct LoginView: View {
         ZStack {
             Theme.background.ignoresSafeArea()
             VStack(spacing: 22) {
-                Spacer()
+                Spacer().frame(maxHeight: 90)
 
                 JoeWordmark(size: 38)
 
@@ -64,7 +64,7 @@ struct LoginView: View {
                                 Text("SIGN IN")
                             }
                         }
-                        .buttonStyle(JoeButtonStyle(fg: .black))
+                        .buttonStyle(JoeButtonStyle())
                         .disabled(app.isWorkingOnLogin || phone.filter(\.isNumber).count < 10)
                         .opacity(phone.filter(\.isNumber).count < 10 ? 0.5 : 1)
                     }
@@ -74,6 +74,10 @@ struct LoginView: View {
                 Spacer()
             }
         }
+        // Keep the layout fixed so the card doesn't jump when the keypad shows/hides;
+        // the content sits high enough to stay clear of the keyboard.
+        .ignoresSafeArea(.keyboard, edges: .bottom)
         .onAppear { focused = true }
+        .dismissKeyboardOnTap()
     }
 }

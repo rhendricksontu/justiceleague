@@ -24,8 +24,8 @@ targets:
       path: JusticeLeague/Info.plist
       properties:
         CFBundleDisplayName: Justice League
-        CFBundleShortVersionString: "1.0"
-        CFBundleVersion: "1"
+        CFBundleShortVersionString: "1.12"
+        CFBundleVersion: "30"
         UIAppFonts:
           - Anton-Regular.ttf
         UILaunchScreen:
@@ -33,9 +33,14 @@ targets:
         NSCameraUsageDescription: Take photos to share in the Command Center chat.
         NSPhotoLibraryUsageDescription: Choose photos to share in the Command Center chat.
         NSMicrophoneUsageDescription: Record voice messages for the Command Center chat.
+        # Keep The Bible Recap podcast playing when the phone locks or the app is backgrounded.
+        UIBackgroundModes:
+          - audio
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-        UIStatusBarStyle: UIStatusBarStyleLightContent
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIStatusBarStyle: UIStatusBarStyleDarkContent
         UIViewControllerBasedStatusBarAppearance: false
         ITSAppUsesNonExemptEncryption: false
     settings:
