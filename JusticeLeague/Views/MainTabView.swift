@@ -170,7 +170,7 @@ struct MainTabView: View {
         let client = SupabaseManager.client
         let channel = client.channel("badge:messages")
         let inserts = channel.postgresChange(InsertAction.self, schema: "public", table: "messages")
-        await channel.subscribe()
+        try? await channel.subscribeWithError()
         for await change in inserts {
             guard let row = try? change.decodeRecord(as: RealtimeMessageRow.self, decoder: JSONDecoder())
             else { continue }
@@ -185,7 +185,7 @@ struct MainTabView: View {
     private func watchEventBadge() async {
         let channel = SupabaseManager.client.channel("badge:events")
         let inserts = channel.postgresChange(InsertAction.self, schema: "public", table: "events")
-        await channel.subscribe()
+        try? await channel.subscribeWithError()
         for await change in inserts {
             guard let row = try? change.decodeRecord(as: RealtimeCreatedByRow.self, decoder: JSONDecoder())
             else { continue }
@@ -199,7 +199,7 @@ struct MainTabView: View {
     private func watchTriviaBadge() async {
         let channel = SupabaseManager.client.channel("badge:trivia")
         let inserts = channel.postgresChange(InsertAction.self, schema: "public", table: "trivia_questions")
-        await channel.subscribe()
+        try? await channel.subscribeWithError()
         for await change in inserts {
             guard let row = try? change.decodeRecord(as: RealtimeCreatedByRow.self, decoder: JSONDecoder())
             else { continue }

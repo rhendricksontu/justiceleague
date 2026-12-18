@@ -12,6 +12,7 @@ extension View {
     }
 }
 
+@MainActor
 enum KeyboardDismiss {
     static func resign() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),

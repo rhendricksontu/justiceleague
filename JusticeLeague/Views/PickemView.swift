@@ -173,14 +173,14 @@ final class PickemModel {
     func watchInserts() async {
         let channel = SupabaseManager.client.channel("pickem:insert")
         let stream = channel.postgresChange(InsertAction.self, schema: "public", table: "pickem_matchups")
-        await channel.subscribe()
+        try? await channel.subscribeWithError()
         for await _ in stream { await load() }
     }
 
     func watchUpdates() async {
         let channel = SupabaseManager.client.channel("pickem:update")
         let stream = channel.postgresChange(UpdateAction.self, schema: "public", table: "pickem_matchups")
-        await channel.subscribe()
+        try? await channel.subscribeWithError()
         for await _ in stream { await load() }
     }
 }

@@ -123,7 +123,7 @@ final class TodayModel {
         let ins = channel.postgresChange(InsertAction.self, schema: "public", table: "trivia_questions")
         let upd = channel.postgresChange(UpdateAction.self, schema: "public", table: "trivia_questions")
         let del = channel.postgresChange(DeleteAction.self, schema: "public", table: "trivia_questions")
-        await channel.subscribe()
+        try? await channel.subscribeWithError()
         let dec = JSONDecoder()
         listenTask = Task { [weak self] in
             await withTaskGroup(of: Void.self) { group in

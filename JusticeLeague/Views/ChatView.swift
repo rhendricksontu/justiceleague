@@ -177,8 +177,8 @@ final class ChatModel {
     func sendTyping(name: String) {
         guard let id = currentMemberId, let channel else { return }
         Task {
-            try? await channel.broadcast(event: "typing",
-                                         message: ["member_id": .string(id.uuidString), "name": .string(name)])
+            await channel.broadcast(event: "typing",
+                                    message: ["member_id": .string(id.uuidString), "name": .string(name)])
         }
     }
 
@@ -319,7 +319,7 @@ final class ChatModel {
         let reactUpd = channel.postgresChange(UpdateAction.self, schema: "public", table: "message_reactions")
         let reactDel = channel.postgresChange(DeleteAction.self, schema: "public", table: "message_reactions")
         let typing = channel.broadcastStream(event: "typing")
-        await channel.subscribe()
+        try? await channel.subscribeWithError()
         hasConnectedOnce = true   // subscribe() resolving means the socket connected
         listenTask = Task { [weak self] in
             await withTaskGroup(of: Void.self) { group in
@@ -2657,7 +2657,8 @@ struct AudioAttachment: View {
             player.seek(to: .zero); player.play(); playing = true
             endObserver = NotificationCenter.default.addObserver(
                 forName: .AVPlayerItemDidPlayToEndTime, object: player.currentItem, queue: .main) { _ in
-                playing = false
+                // Delivered on the main queue; hop to the main actor explicitly.
+                Task { @MainActor in playing = false }
             }
         }
     }

@@ -26,7 +26,7 @@ final class ClownStore {
         let channel = db.channel("public:clowns")
         self.channel = channel
         let updates = channel.postgresChange(UpdateAction.self, schema: "public", table: "members")
-        await channel.subscribe()
+        try? await channel.subscribeWithError()
         task = Task { [weak self] in
             for await _ in updates { await self?.refresh() }
         }

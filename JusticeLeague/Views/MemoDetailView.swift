@@ -97,7 +97,7 @@ final class MemoThreadModel {
         let mIns = ch.postgresChange(InsertAction.self, schema: "public", table: "memo_reactions")
         let mUpd = ch.postgresChange(UpdateAction.self, schema: "public", table: "memo_reactions")
         let mDel = ch.postgresChange(DeleteAction.self, schema: "public", table: "memo_reactions")
-        await ch.subscribe()
+        try? await ch.subscribeWithError()
         channel = ch
         listenTask = Task { [weak self] in
             await withTaskGroup(of: Void.self) { group in

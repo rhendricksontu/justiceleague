@@ -194,7 +194,7 @@ final class CalendarModel {
         let noteDel = channel.postgresChange(DeleteAction.self, schema: "public", table: "event_occurrence_notes")
         let exIns = channel.postgresChange(InsertAction.self, schema: "public", table: "event_exceptions")
         let exDel = channel.postgresChange(DeleteAction.self, schema: "public", table: "event_exceptions")
-        await channel.subscribe()
+        try? await channel.subscribeWithError()
         let dec = JSONDecoder()
         listenTask = Task { [weak self] in
             await withTaskGroup(of: Void.self) { group in
