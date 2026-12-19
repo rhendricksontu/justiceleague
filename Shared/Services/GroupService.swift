@@ -473,4 +473,21 @@ enum GroupService {
         try await db.rpc("register_device_token",
                          params: DeviceTokenParam(p_token: token, p_platform: platform)).execute()
     }
+
+    // MARK: Profile photos (The Hearth)
+
+    static let profilePhotoBucket = "profile-photos"
+
+    // Uploads a JPEG to <member_id>/<uuid>.jpg and returns its storage path.
+    static func uploadProfilePhoto(_ jpeg: Data, memberId: UUID) async throws -> String {
+        let path = "\(memberId.uuidString.lowercased())/\(UUID().uuidString.lowercased()).jpg"
+        try await db.storage.from(profilePhotoBucket)
+            .upload(path, data: jpeg, options: FileOptions(contentType: "image/jpeg", upsert: false))
+        return path
+    }
+
+    static func profilePhotoData(_ path: String) async throws -> Data {
+        try await db.storage.from(profilePhotoBucket).download(path: path)
+    }
+
 }

@@ -48,6 +48,7 @@
 		768CCD1F7037F9BE4F6B4081 /* Anton-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F01071AAF1A735205DCAE513 /* Anton-Regular.ttf */; };
 		76DFCEB15D020F00FA3B476C /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 916ED9714055FDB746CCB01A /* AppState.swift */; };
 		76E7484E33B3058C67F96A79 /* PushManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40770DEDE351E0BC73B9FB21 /* PushManager.swift */; };
+		79430828B03E458DE33DF3BD /* KitchenService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D21B6E8EF287F3C3E505A22 /* KitchenService.swift */; };
 		7A737913D6A1D01004B74C7B /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = BADB684E7BD805D16E1359A0 /* Supabase */; };
 		89FC505728B4D055CD5542B5 /* MemoDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C1D1A51CD3109F1DF62859D /* MemoDetailView.swift */; };
 		8B3DC2F6E216BDF05018F1C0 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = D956E8590B49F2B64170AF4E /* Components.swift */; };
@@ -116,6 +117,7 @@
 		3F556D6123EA75284129106D /* BibleBrowserView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BibleBrowserView.swift; sourceTree = "<group>"; };
 		40770DEDE351E0BC73B9FB21 /* PushManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushManager.swift; sourceTree = "<group>"; };
 		4B73D24980487542C4CA7DE9 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		4D21B6E8EF287F3C3E505A22 /* KitchenService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitchenService.swift; sourceTree = "<group>"; };
 		50BEDA0D948FD87B4CF5DB85 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		53CE5354237339C3BCF19175 /* Copy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Copy.swift; sourceTree = "<group>"; };
 		55AE6FB00615186AD8150D1B /* PickemService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PickemService.swift; sourceTree = "<group>"; };
@@ -346,6 +348,7 @@
 		B426035C966216B5BD1AC523 /* Features */ = {
 			isa = PBXGroup;
 			children = (
+				4D21B6E8EF287F3C3E505A22 /* KitchenService.swift */,
 				F58FBB013874B54B0F20AAA7 /* KitchenView.swift */,
 			);
 			path = Features;
@@ -511,6 +514,7 @@
 				4AF6411BBE7ABE0360EF7714 /* GroupService.swift in Sources */,
 				4888BFB92A23643489A8E5CB /* JusticeLeagueApp.swift in Sources */,
 				73D56F6222C426797893F88F /* KeyboardGrabber.swift in Sources */,
+				79430828B03E458DE33DF3BD /* KitchenService.swift in Sources */,
 				1602E44E3800E5C9E416991B /* KitchenView.swift in Sources */,
 				A79AE1BE7200AF05B43C3C16 /* LinkPreview.swift in Sources */,
 				4AE0D6C2CC130F207CE7F212 /* LoginView.swift in Sources */,

@@ -445,6 +445,7 @@ struct EditProfileView: View {
                                         let f = PhoneUtil.format(v); if f != v { phoneText = f }
                                     }
                                 Divider().overlay(Theme.accentDeep)
+                                #if JUSTICE_LEAGUE
                                 Button { showAvatar = true } label: {
                                     HStack(spacing: 14) {
                                         AvatarBadge(avatar: Avatars.find(app.currentMember?.avatar), size: 56, memberId: app.currentMember?.id)
@@ -460,6 +461,9 @@ struct EditProfileView: View {
                                         Image(systemName: "chevron.right").foregroundStyle(.black)
                                     }
                                 }
+                                #else
+                                ProfilePhotoPickerRow()
+                                #endif
                             }
                         }
                         if let e = errorText {
