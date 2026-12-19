@@ -1,361 +1,283 @@
 import SwiftUI
+import PhotosUI
 
 @MainActor @Observable
-final class KitchenModel {
-    var week = MealWeek.current
-    var meals: [KitchenMeal] = []
+final class RecipeBookModel {
+    var recipes: [Recipe] = []
     var loading = true
     var errorText: String?
+    var query = ""
+    var category: RecipeCategory?
+
+    var filtered: [Recipe] {
+        recipes.filter { (category == nil || $0.category == category) && $0.matches(query) }
+    }
+
+    func count(_ c: RecipeCategory) -> Int { recipes.filter { $0.category == c }.count }
 
     func load() async {
-        let days = week.dayStrings
         do {
-            meals = try await KitchenService.meals(from: days[0], through: days[6])
+            recipes = try await RecipeService.all()
             errorText = nil
         } catch {
-            errorText = "Couldn't load this week's menus. Pull to try again."
+            errorText = "Couldn't load the recipe book. Pull to try again."
         }
         loading = false
     }
-
-    func shift(by weeks: Int) {
-        week = week.shifted(by: weeks)
-        meals = []
-        loading = true
-    }
-
-    func mine(_ me: UUID?, on day: String) -> KitchenMeal? {
-        meals.first { $0.memberId == me && $0.mealDate == day }
-    }
-    func others(_ me: UUID?, on day: String) -> [KitchenMeal] {
-        meals.filter { $0.memberId != me && $0.mealDate == day }
-    }
 }
 
-// Kitchen: each week the women post what they're making each day, so everyone
-// gets ideas for their own house.
+// The Kitchen tab: a shared recipe book. Search by name, ingredient or who shared
+// it, and filter by category.
 struct KitchenView: View {
+    // A recipe id to open straight into its page (set when a Front Porch recipe
+    // card is tapped); consumed once handled.
+    @Binding var openRecipe: UUID?
     @Environment(AppState.self) private var app
-    @State private var model = KitchenModel()
-    @State private var editing: EditTarget?
-    @State private var viewing: KitchenMeal?
-
-    struct EditTarget: Identifiable {
-        let day: Date
-        let meal: KitchenMeal?
-        var id: String { Date.triviaDayString(day) }
-    }
-
-    private var meId: UUID? { app.currentMember?.id }
+    @State private var model = RecipeBookModel()
+    @State private var adding = false
+    @State private var opened: Recipe?   // a recipe opened from a Front Porch card
 
     var body: some View {
         NavigationStack {
             ZStack {
                 Theme.background.ignoresSafeArea()
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        weekNav
-                        if model.loading {
-                            ProgressView().tint(Theme.accent).frame(maxWidth: .infinity).padding(.top, 40)
-                        } else {
-                            if let e = model.errorText {
-                                Text(e).font(Theme.label(14)).foregroundStyle(Theme.action)
-                            }
-                            sectionLabel("YOUR WEEK")
-                            yourWeek
-                            sectionLabel("THE CIRCLE'S TABLES").padding(.top, 8)
-                            circleMenus
-                        }
+                    VStack(alignment: .leading, spacing: 14) {
+                        searchField.padding(.horizontal, 20)
+                        categoryChips
+                        content.padding(.horizontal, 20)
                     }
-                    .padding(20)
+                    .padding(.vertical, 12)
                 }
+                .scrollDismissesKeyboard(.immediately)
                 .refreshable { await model.load() }
             }
             .reservesTabBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 BareToolbarItem(.topBarLeading) { ProfileAvatarButton() }
-                ToolbarItem(placement: .principal) { StencilTitle("Kitchen", size: 20) }
+                ToolbarItem(placement: .principal) { StencilTitle("Recipe Book", size: 20) }
+                BareToolbarItem(.topBarTrailing) {
+                    Button { adding = true } label: { BarIcon("plus") }
+                        .accessibilityLabel("Add a recipe")
+                }
             }
-            .task(id: model.week.start) { await model.load() }
-            .sheet(item: $editing) { t in
-                if let me = app.currentMember {
-                    MealEditorSheet(day: t.day, meal: t.meal, memberId: me.id) {
+            .navigationDestination(for: Recipe.self) { r in
+                RecipeDetailView(recipe: r, isMine: r.memberId == app.currentMember?.id) {
+                    Task { await model.load() }
+                }
+            }
+            .task { await model.load() }
+            #if DEBUG
+            .task {   // Dev shortcut: OPEN_RECIPE=<uuid> opens that recipe's page.
+                if let s = ProcessInfo.processInfo.environment["OPEN_RECIPE"], let id = UUID(uuidString: s) {
+                    openRecipe = id
+                }
+            }
+            #endif
+            .task(id: openRecipe) {
+                guard let id = openRecipe else { return }
+                if !model.recipes.contains(where: { $0.id == id }) { await model.load() }
+                // Let a tab switch (Front Porch card tap) settle before presenting.
+                try? await Task.sleep(for: .milliseconds(350))
+                if let r = model.recipes.first(where: { $0.id == id }) { opened = r }
+                openRecipe = nil
+            }
+            .sheet(item: $opened) { r in
+                NavigationStack {
+                    RecipeDetailView(recipe: r, isMine: r.memberId == app.currentMember?.id) {
                         Task { await model.load() }
                     }
-                    .flyUpSheet()
                 }
+                .flyUpSheet()
             }
-            .sheet(item: $viewing) { meal in
-                MealDetailSheet(meal: meal)
-                    .presentationDetents([.medium, .large])
+            .sheet(isPresented: $adding) {
+                RecipeEditorSheet(recipe: nil, defaultCategory: model.category) {
+                    Task { await model.load() }
+                }
+                .flyUpSheet()
             }
         }
     }
 
-    private var weekNav: some View {
-        HStack(spacing: 14) {
-            Button { model.shift(by: -1) } label: {
-                Image(systemName: "chevron.left").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.accent)
-            }
-            .accessibilityLabel("Previous week")
-            VStack(spacing: 2) {
-                Text(model.week.title).font(Theme.label(16, weight: .bold)).foregroundStyle(.black)
-                if !model.week.isCurrent {
-                    Button("Back to This Week") { model.week = .current; model.loading = true }
-                        .font(Theme.label(12, weight: .semibold)).foregroundStyle(Theme.accent)
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Theme.textDim)
+            TextField("Search recipes or ingredients", text: $model.query)
+                .font(Theme.label(16, weight: .regular))
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+            if !model.query.isEmpty {
+                Button { model.query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.textDim)
                 }
+                .accessibilityLabel("Clear search")
             }
-            Button { model.shift(by: 1) } label: {
-                Image(systemName: "chevron.right").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.accent)
-            }
-            .accessibilityLabel("Next week")
         }
-        .frame(maxWidth: .infinity)
+        .padding(12)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line))
     }
 
-    // One row per day: your dinner, or a prompt to add it.
-    private var yourWeek: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(model.week.days.enumerated()), id: \.offset) { i, day in
-                let key = Date.triviaDayString(day)
-                let meal = model.mine(meId, on: key)
-                Button { editing = EditTarget(day: day, meal: meal) } label: {
-                    HStack(spacing: 14) {
-                        dayStamp(day, isToday: key == Date.triviaDayString())
-                        if let meal {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(meal.title).font(Theme.label(16, weight: .semibold))
-                                    .foregroundStyle(Theme.ink).lineLimit(2)
-                                if meal.hasRecipe {
-                                    Label("Recipe", systemImage: meal.link != nil ? "link" : "text.alignleft")
-                                        .font(Theme.label(12)).foregroundStyle(Theme.accent)
-                                }
-                            }
-                        } else {
-                            Text("Add dinner").font(Theme.label(15)).foregroundStyle(Theme.textDim)
-                        }
-                        Spacer()
-                        Image(systemName: meal == nil ? "plus.circle" : "pencil")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(meal == nil ? Theme.accent : Theme.textDim)
+    private var categoryChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                chip("All", icon: "square.grid.2x2.fill", on: model.category == nil) { model.category = nil }
+                ForEach(RecipeCategory.allCases) { c in
+                    chip(c.title, icon: c.icon, on: model.category == c) {
+                        model.category = (model.category == c) ? nil : c
                     }
-                    .padding(.vertical, 10)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                if i < 6 { Divider().overlay(Theme.line) }
+            }
+            .padding(.horizontal, 20)
+        }
+    }
+
+    private func chip(_ title: String, icon: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(Theme.label(14, weight: .semibold))
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .foregroundStyle(on ? Theme.onAccent : Theme.ink)
+                .background(on ? Theme.accent : Theme.surface, in: Capsule())
+                .overlay(Capsule().strokeBorder(on ? Color.clear : Theme.line))
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private var content: some View {
+        if model.loading {
+            ProgressView().tint(Theme.accent).frame(maxWidth: .infinity).padding(.top, 40)
+        } else if let e = model.errorText {
+            Text(e).font(Theme.label(14)).foregroundStyle(Theme.warning)
+        } else if model.recipes.isEmpty {
+            emptyState("The recipe book is empty.", detail: "Tap + to add the first recipe.")
+        } else if model.filtered.isEmpty {
+            emptyState("No recipes match.", detail: model.category.map { "Nothing in \($0.title) yet." } ?? "Try a different search.")
+        } else {
+            LazyVStack(spacing: 10) {
+                ForEach(model.filtered) { r in
+                    NavigationLink(value: r) { RecipeCard(recipe: r) }
+                        .buttonStyle(.plain)
+                }
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, 4)
-        .background(Theme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func emptyState(_ title: String, detail: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: "book.closed").font(.system(size: 36)).foregroundStyle(Theme.accent)
+            Text(title).font(Theme.stencil(20)).foregroundStyle(Theme.ink)
+            Text(detail).font(Theme.label(14)).foregroundStyle(Theme.textDim)
+        }
+        .frame(maxWidth: .infinity).padding(.top, 50)
+    }
+}
+
+private struct RecipeCard: View {
+    let recipe: Recipe
+    var body: some View {
+        HStack(spacing: 12) {
+            RecipeThumb(recipe: recipe, size: 64)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(recipe.title).font(Theme.label(16, weight: .semibold)).foregroundStyle(Theme.ink)
+                    .lineLimit(2).multilineTextAlignment(.leading)
+                Text(recipe.category.title).font(Theme.label(13, weight: .semibold))
+                    .foregroundStyle(Theme.highlight).lineLimit(1)
+                Text("from \(recipe.name)").font(Theme.label(13))
+                    .foregroundStyle(Theme.textDim).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.textDim)
+        }
+        .padding(10)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.line))
     }
-
-    // Everyone else's dinners, day by day.
-    @ViewBuilder private var circleMenus: some View {
-        let days = model.week.days.filter { !model.others(meId, on: Date.triviaDayString($0)).isEmpty }
-        if days.isEmpty {
-            Text("No one else has posted for this week yet.")
-                .font(Theme.label(14)).foregroundStyle(Theme.textDim)
-                .frame(maxWidth: .infinity).padding(.vertical, 24)
-        } else {
-            ForEach(days, id: \.self) { day in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(MealWeek.weekday(day, style: "EEEE, MMM d"))
-                        .font(Theme.stencil(18)).foregroundStyle(Theme.ink)
-                    ForEach(model.others(meId, on: Date.triviaDayString(day))) { meal in
-                        Button { viewing = meal } label: { mealCard(meal) }
-                            .buttonStyle(.plain)
-                    }
-                }
-            }
-        }
-    }
-
-    private func mealCard(_ meal: KitchenMeal) -> some View {
-        FieldPanel {
-            HStack(spacing: 12) {
-                AvatarBadge(avatar: Avatars.find(meal.avatar), size: 36, memberId: meal.memberId)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(meal.title).font(Theme.label(16, weight: .semibold)).foregroundStyle(Theme.ink)
-                        .lineLimit(2)
-                    Text(meal.name).font(Theme.label(13)).foregroundStyle(Theme.textDim)
-                }
-                Spacer()
-                if meal.hasRecipe {
-                    Image(systemName: meal.link != nil ? "link" : "text.alignleft")
-                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.accent)
-                        .accessibilityLabel("Has a recipe")
-                }
-            }
-        }
-    }
-
-    private func dayStamp(_ day: Date, isToday: Bool) -> some View {
-        VStack(spacing: 0) {
-            Text(MealWeek.weekday(day).uppercased())
-                .font(Theme.label(10, weight: .bold)).tracking(1)
-            Text(MealWeek.weekday(day, style: "d"))
-                .font(Theme.stencil(20))
-        }
-        .foregroundStyle(isToday ? Theme.onPrimary : Theme.ink)
-        .frame(width: 46, height: 46)
-        .background(isToday ? Theme.action : Theme.surfaceHi, in: RoundedRectangle(cornerRadius: 10))
-    }
-
-    private func sectionLabel(_ text: String) -> some View {
-        Text(text).font(Theme.label(12, weight: .bold)).tracking(1.5).foregroundStyle(Theme.textDim)
-    }
 }
 
-// Add or edit your dinner for a day.
-struct MealEditorSheet: View {
-    let day: Date
-    let meal: KitchenMeal?
-    let memberId: UUID
-    var onChanged: () -> Void
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var title: String
-    @State private var link: String
-    @State private var recipe: String
-    @State private var working = false
-    @State private var errorText: String?
-
-    init(day: Date, meal: KitchenMeal?, memberId: UUID, onChanged: @escaping () -> Void) {
-        self.day = day; self.meal = meal; self.memberId = memberId; self.onChanged = onChanged
-        _title = State(initialValue: meal?.title ?? "")
-        _link = State(initialValue: meal?.recipeURL ?? "")
-        _recipe = State(initialValue: meal?.recipeText ?? "")
-    }
-
-    private var dayKey: String { Date.triviaDayString(day) }
-
+// Recipe photo, or the category's icon on a soft tile when there's no photo.
+private struct RecipeThumb: View {
+    let recipe: Recipe
+    let size: CGFloat
     var body: some View {
-        NavigationStack {
-            ZStack {
-                Theme.background.ignoresSafeArea()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text(MealWeek.weekday(day, style: "EEEE, MMMM d"))
-                            .font(Theme.label(15, weight: .semibold)).foregroundStyle(Theme.textDim)
-
-                        fieldLabel("WHAT'S FOR DINNER?")
-                        TextField("Chicken pot pie", text: $title)
-                            .textInputAutocapitalization(.words)
-                            .modifier(KitchenField())
-
-                        fieldLabel("RECIPE LINK (OPTIONAL)")
-                        TextField("Paste a link from a recipe site", text: $link)
-                            .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .modifier(KitchenField())
-
-                        fieldLabel("RECIPE OR NOTES (OPTIONAL)")
-                        TextEditor(text: $recipe)
-                            .frame(minHeight: 160)
-                            .scrollContentBackground(.hidden)
-                            .modifier(KitchenField())
-
-                        if let errorText {
-                            Text(errorText).font(Theme.label(14)).foregroundStyle(Theme.action)
-                        }
-
-                        Button { save() } label: {
-                            if working { ProgressView().tint(Theme.onPrimary) } else { Text("SAVE") }
-                        }
-                        .buttonStyle(ActionButtonStyle(tint: Theme.action, fg: Theme.onPrimary))
-                        .disabled(working || title.trimmed.isEmpty)
-                        .opacity(title.trimmed.isEmpty ? 0.5 : 1)
-
-                        if meal != nil {
-                            Button(role: .destructive) { remove() } label: { Text("Remove This Dinner") }
-                                .font(Theme.label(15, weight: .semibold)).foregroundStyle(Theme.action)
-                                .frame(maxWidth: .infinity)
-                                .disabled(working)
-                        }
-                    }
-                    .padding(20)
-                }
-                .scrollDismissesKeyboard(.interactively)
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    StencilTitle(meal == nil ? "Add Dinner" : "Edit Dinner", size: 20)
+        Group {
+            if let p = recipe.photoPath {
+                RecipePhoto(path: p)
+            } else {
+                ZStack {
+                    Theme.surfaceHi
+                    Image(systemName: recipe.category.icon)
+                        .font(.system(size: size * 0.36)).foregroundStyle(Theme.accentDeep)
                 }
             }
         }
-    }
-
-    // Accept "allrecipes.com/..." as well as full links.
-    private var normalizedLink: String? {
-        let s = link.trimmed
-        guard !s.isEmpty else { return nil }
-        if s.lowercased().hasPrefix("http://") || s.lowercased().hasPrefix("https://") { return s }
-        return "https://" + s
-    }
-
-    private func save() {
-        working = true; errorText = nil
-        Task {
-            do {
-                try await KitchenService.save(memberId: memberId, day: dayKey, title: title.trimmed,
-                                              recipeURL: normalizedLink,
-                                              recipeText: recipe.trimmed.isEmpty ? nil : recipe.trimmed)
-                onChanged(); dismiss()
-            } catch {
-                errorText = "Couldn't save. Try again."; working = false
-            }
-        }
-    }
-
-    private func remove() {
-        working = true; errorText = nil
-        Task {
-            do {
-                try await KitchenService.delete(memberId: memberId, day: dayKey)
-                onChanged(); dismiss()
-            } catch {
-                errorText = "Couldn't remove. Try again."; working = false
-            }
-        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 }
 
-private struct KitchenField: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .font(Theme.label(16, weight: .regular))
-            .padding(12)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line))
+// The thumbnail on a Front Porch "New Recipe" card (built from the card's meta,
+// so it doesn't need the full recipe).
+struct RecipeChatThumb: View {
+    let photoPath: String?
+    let category: String?
+    let size: CGFloat
+    var body: some View {
+        Group {
+            if let p = photoPath {
+                RecipePhoto(path: p)
+            } else {
+                ZStack {
+                    Theme.surfaceHi
+                    Image(systemName: category.flatMap(RecipeCategory.init(rawValue:))?.icon ?? "fork.knife")
+                        .font(.system(size: size * 0.36)).foregroundStyle(Theme.accentDeep)
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 }
 
-// Someone's dinner, with her recipe link and notes.
-struct MealDetailSheet: View {
-    let meal: KitchenMeal
+private struct RecipePhoto: View {
+    let path: String
+    @State private var image: UIImage?
+    var body: some View {
+        ZStack {
+            Theme.surfaceHi
+            if let image { Image(uiImage: image).resizable().scaledToFill() }
+        }
+        .task(id: path) { image = await ProfilePhotoCache.shared.image(for: path, bucket: RecipeService.photoBucket) }
+    }
+}
 
-    private var day: Date? { SupabaseManager.dayFormatter.date(from: meal.mealDate) }
+// A recipe's full page.
+struct RecipeDetailView: View {
+    @State var recipe: Recipe
+    let isMine: Bool
+    var onChanged: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var editing = false
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                SheetGrabber().frame(maxWidth: .infinity)
-                HStack(spacing: 12) {
-                    AvatarBadge(avatar: Avatars.find(meal.avatar), size: 40, memberId: meal.memberId)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(meal.name).font(Theme.label(15, weight: .bold)).foregroundStyle(Theme.ink)
-                        if let day {
-                            Text(dayLabel(day)).font(Theme.label(13)).foregroundStyle(Theme.textDim)
-                        }
+            VStack(alignment: .leading, spacing: 18) {
+                if let p = recipe.photoPath {
+                    RecipePhoto(path: p)
+                        .frame(maxWidth: .infinity).frame(height: 240)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(recipe.category.title, systemImage: recipe.category.icon)
+                        .font(Theme.label(13, weight: .semibold)).foregroundStyle(Theme.highlight)
+                    Text(recipe.title).font(Theme.stencil(30)).foregroundStyle(Theme.ink)
+                    HStack(spacing: 8) {
+                        AvatarBadge(avatar: Avatars.find(recipe.avatar), size: 28, memberId: recipe.memberId)
+                        Text("Shared by \(recipe.name)").font(Theme.label(14)).foregroundStyle(Theme.textDim)
                     }
                 }
-                Text(meal.title).font(Theme.stencil(28)).foregroundStyle(Theme.ink)
 
-                if let url = meal.link {
+                if let url = recipe.link {
                     Link(destination: url) {
                         HStack {
                             Image(systemName: "link")
@@ -371,30 +293,251 @@ struct MealDetailSheet: View {
                     }
                 }
 
-                if let text = meal.recipeText?.trimmed, !text.isEmpty {
-                    Text(text)
-                        .font(Theme.label(16, weight: .regular)).foregroundStyle(Theme.ink)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(14)
-                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
-                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line))
-                }
-
-                if !meal.hasRecipe {
-                    Text("No recipe shared. Ask her about it in the chat!")
-                        .font(Theme.label(14)).foregroundStyle(Theme.textDim)
-                }
+                section("INGREDIENTS", recipe.ingredients)
+                section("DIRECTIONS", recipe.instructions)
             }
             .padding(20)
+            .padding(.bottom, 20)
         }
         .background(Theme.background.ignoresSafeArea())
-        .presentationDragIndicator(.hidden)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if isMine {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Edit") { editing = true }.foregroundStyle(Theme.accent)
+                }
+            }
+        }
+        .sheet(isPresented: $editing) {
+            RecipeEditorSheet(recipe: recipe, defaultCategory: nil, onSaved: { onChanged(); dismiss() },
+                              onDeleted: { onChanged(); dismiss() })
+                .flyUpSheet()
+        }
     }
 
-    // The stored date is a UTC calendar day; format it in UTC so it doesn't shift.
-    private func dayLabel(_ d: Date) -> String {
-        let f = DateFormatter(); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "EEEE, MMMM d"
-        return f.string(from: d)
+    @ViewBuilder private func section(_ label: String, _ text: String?) -> some View {
+        if let t = text?.trimmed, !t.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(label).font(Theme.label(12, weight: .bold)).tracking(1.5).foregroundStyle(Theme.textDim)
+                Text(t)
+                    .font(Theme.label(16, weight: .regular)).foregroundStyle(Theme.ink)
+                    .lineSpacing(4).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line))
+            }
+        }
+    }
+}
+
+// Add or edit a recipe.
+struct RecipeEditorSheet: View {
+    let recipe: Recipe?
+    var onSaved: () -> Void
+    var onDeleted: () -> Void
+
+    @Environment(AppState.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var title: String
+    @State private var category: RecipeCategory
+    @State private var link: String
+    @State private var ingredients: String
+    @State private var instructions: String
+    @State private var photoItem: PhotosPickerItem?
+    @State private var newPhoto: UIImage?
+    @State private var removePhoto = false
+    @State private var working = false
+    @State private var confirmDelete = false
+    @State private var errorText: String?
+
+    init(recipe: Recipe?, defaultCategory: RecipeCategory?,
+         onSaved: @escaping () -> Void, onDeleted: @escaping () -> Void = {}) {
+        self.recipe = recipe; self.onSaved = onSaved; self.onDeleted = onDeleted
+        _title = State(initialValue: recipe?.title ?? "")
+        _category = State(initialValue: recipe?.category ?? defaultCategory ?? .dinner)
+        _link = State(initialValue: recipe?.sourceURL ?? "")
+        _ingredients = State(initialValue: recipe?.ingredients ?? "")
+        _instructions = State(initialValue: recipe?.instructions ?? "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Theme.background.ignoresSafeArea()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        fieldLabel("RECIPE NAME")
+                        TextField("Grandma's banana bread", text: $title)
+                            .textInputAutocapitalization(.words).modifier(RecipeField())
+
+                        fieldLabel("CATEGORY")
+                        Menu {
+                            Picker("Category", selection: $category) {
+                                ForEach(RecipeCategory.allCases) { c in
+                                    Label(c.title, systemImage: c.icon).tag(c)
+                                }
+                            }
+                        } label: {
+                            HStack {
+                                Label(category.title, systemImage: category.icon).foregroundStyle(Theme.ink)
+                                Spacer()
+                                Image(systemName: "chevron.up.chevron.down").foregroundStyle(Theme.textDim)
+                            }
+                            .modifier(RecipeField())
+                        }
+
+                        fieldLabel("PHOTO (OPTIONAL)")
+                        photoRow
+
+                        fieldLabel("LINK TO RECIPE (OPTIONAL)")
+                        TextField("Paste a link from a recipe site", text: $link)
+                            .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .modifier(RecipeField())
+
+                        fieldLabel("INGREDIENTS")
+                        TextEditor(text: $ingredients)
+                            .frame(minHeight: 140).scrollContentBackground(.hidden).modifier(RecipeField())
+
+                        fieldLabel("DIRECTIONS")
+                        TextEditor(text: $instructions)
+                            .frame(minHeight: 180).scrollContentBackground(.hidden).modifier(RecipeField())
+
+                        if let errorText {
+                            Text(errorText).font(Theme.label(14)).foregroundStyle(Theme.warning)
+                        }
+
+                        Button { save() } label: {
+                            if working { ProgressView().tint(Theme.onPrimary) } else { Text("SAVE RECIPE") }
+                        }
+                        .buttonStyle(ActionButtonStyle(tint: Theme.action, fg: Theme.onPrimary))
+                        .disabled(working || title.trimmed.isEmpty)
+                        .opacity(title.trimmed.isEmpty ? 0.5 : 1)
+
+                        if recipe != nil {
+                            Button(role: .destructive) { confirmDelete = true } label: { Text("Delete Recipe") }
+                                .font(Theme.label(15, weight: .semibold)).foregroundStyle(Theme.warning)
+                                .frame(maxWidth: .infinity).disabled(working)
+                        }
+                    }
+                    .padding(20)
+                }
+                .scrollDismissesKeyboard(.interactively)
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    StencilTitle(recipe == nil ? "Add Recipe" : "Edit Recipe", size: 20)
+                }
+            }
+            .onChange(of: photoItem) { _, item in
+                guard let item else { return }
+                Task {
+                    if let d = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: d) {
+                        newPhoto = img; removePhoto = false
+                    }
+                    photoItem = nil
+                }
+            }
+            .alert("Delete this recipe?", isPresented: $confirmDelete) {
+                Button("Delete", role: .destructive) { delete() }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("It will be removed from the recipe book for everyone.") }
+        }
+    }
+
+    @ViewBuilder private var photoRow: some View {
+        let existing = removePhoto ? nil : recipe?.photoPath
+        HStack(spacing: 12) {
+            Group {
+                if let newPhoto {
+                    Image(uiImage: newPhoto).resizable().scaledToFill()
+                } else if let existing {
+                    RecipePhoto(path: existing)
+                } else {
+                    ZStack { Theme.surfaceHi; Image(systemName: "photo").foregroundStyle(Theme.textDim) }
+                }
+            }
+            .frame(width: 72, height: 72).clipShape(RoundedRectangle(cornerRadius: 10))
+
+            let pickTitle = newPhoto != nil || existing != nil ? "Change Photo" : "Add a Photo"
+            PhotosPicker(selection: $photoItem, matching: .images) {
+                Text(pickTitle)
+                    .font(Theme.label(15, weight: .semibold)).foregroundStyle(Theme.accent)
+            }
+            Spacer()
+            if newPhoto != nil || existing != nil {
+                Button("Remove") { newPhoto = nil; removePhoto = true }
+                    .font(Theme.label(14)).foregroundStyle(Theme.warning)
+            }
+        }
+    }
+
+    private var normalizedLink: String? {
+        let s = link.trimmed
+        guard !s.isEmpty else { return nil }
+        let l = s.lowercased()
+        return (l.hasPrefix("http://") || l.hasPrefix("https://")) ? s : "https://" + s
+    }
+
+    private func nilIfBlank(_ s: String) -> String? { s.trimmed.isEmpty ? nil : s.trimmed }
+
+    private func save() {
+        guard let me = app.currentMember else { return }
+        working = true; errorText = nil
+        Task {
+            do {
+                var photoPath = removePhoto ? nil : recipe?.photoPath
+                if let img = newPhoto, let jpeg = Self.scaled(img, maxSide: 1400).jpegData(compressionQuality: 0.8) {
+                    let path = try await GroupService.uploadJPEG(jpeg, bucket: RecipeService.photoBucket, memberId: me.id)
+                    ProfilePhotoCache.shared.store(img, for: path, bucket: RecipeService.photoBucket)
+                    photoPath = path
+                }
+                let row = RecipeService.Row(member_id: me.id, title: title.trimmed, category: category.rawValue,
+                                            source_url: normalizedLink, ingredients: nilIfBlank(ingredients),
+                                            instructions: nilIfBlank(instructions), photo_path: photoPath)
+                if let recipe {
+                    try await RecipeService.update(id: recipe.id, row)
+                    if let old = recipe.photoPath, old != photoPath {
+                        try? await GroupService.removeStorageObject(bucket: RecipeService.photoBucket, path: old)
+                    }
+                } else {
+                    try await RecipeService.create(row)
+                }
+                onSaved(); dismiss()
+            } catch {
+                errorText = "Couldn't save the recipe. Try again."; working = false
+            }
+        }
+    }
+
+    private func delete() {
+        guard let recipe else { return }
+        working = true
+        Task {
+            do { try await RecipeService.delete(recipe); onDeleted(); dismiss() }
+            catch { errorText = "Couldn't delete. Try again."; working = false }
+        }
+    }
+
+    static func scaled(_ image: UIImage, maxSide: CGFloat) -> UIImage {
+        let w = image.size.width, h = image.size.height
+        let s = min(1, maxSide / max(w, h))
+        guard s < 1 else { return image }
+        let size = CGSize(width: w * s, height: h * s)
+        let format = UIGraphicsImageRendererFormat.default(); format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+}
+
+private struct RecipeField: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .font(Theme.label(16, weight: .regular))
+            .padding(12)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line))
     }
 }

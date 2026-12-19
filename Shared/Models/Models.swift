@@ -219,6 +219,10 @@ struct CardMeta: Codable, Hashable {
     var result: String?
     var winner: String?
     var count: Int?          // pick 'ems awaiting a result (missing-picks reminder card)
+    // Recipe card (The Hearth)
+    var recipeId: UUID?
+    var category: String?
+    var photoPath: String?
 
     struct Result: Codable, Hashable {
         let name: String
@@ -233,6 +237,7 @@ struct CardMeta: Codable, Hashable {
         case sideA = "side_a", sideB = "side_b", spreadA = "spread_a"
         case neutralSite = "neutral_site", lockAt = "lock_at"
         case scoreA = "score_a", scoreB = "score_b", result, winner, count
+        case recipeId = "recipe_id", category, photoPath = "photo_path"
     }
 }
 

@@ -368,7 +368,7 @@ struct BibleView: View {
         if model.loading && model.days.isEmpty {
             ProgressView().tint(Theme.accent).frame(maxWidth: .infinity).padding(.top, 40)
         } else if let e = model.errorText, model.days.isEmpty {
-            Text(e).font(Theme.label(14)).foregroundStyle(Theme.action)
+            Text(e).font(Theme.label(14)).foregroundStyle(Theme.warning)
         } else {
             if !model.started { countdownPanel }
             if !model.days.isEmpty {
@@ -533,7 +533,7 @@ struct BibleView: View {
                     // Same pill style as PICKED / FILED: red for missed; a quiet grey once
                     // caught up late (counts toward progress, not the streak).
                     if model.isMissed(d) {
-                        StatusPill(text: "MISSED", color: Theme.action)
+                        StatusPill(text: "MISSED", color: Theme.warning)
                     } else if model.isLate(d) {
                         StatusPill(text: "READ LATE", color: Theme.textDim)
                     }
@@ -600,7 +600,7 @@ struct BibleView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(missed.count == 1 ? "1 DAY BEHIND" : "\(missed.count) DAYS BEHIND")
                     .font(Theme.label(12, weight: .bold)).tracking(1.5)
-                    .foregroundStyle(Theme.action)
+                    .foregroundStyle(Theme.warning)
                 ForEach(missed.prefix(5)) { d in
                     BibleDayRow(day: d, done: model.isDone(d.day),
                                 onToggle: { Task { await model.toggle(d.day) } },
@@ -711,7 +711,7 @@ struct BibleBoardRow: View {
                             .foregroundStyle(p.streak > 0 ? Theme.action : Theme.textDim)
                         Text("\(Int((p.percent * 100).rounded()))%").foregroundStyle(Theme.textDim)
                         if p.daysBehind > 0 {
-                            Text("\(p.daysBehind) behind").foregroundStyle(Theme.action)
+                            Text("\(p.daysBehind) behind").foregroundStyle(Theme.warning)
                         }
                     }
                     .font(Theme.label(12, weight: .bold))
@@ -830,7 +830,7 @@ struct BiblePlanSheet: View {
                             if expanded.contains(m.title) {
                                 ForEach(m.days) { d in
                                     BibleDayRow(day: d, done: model.isDone(d.day),
-                                                note: model.isMissed(d) ? ("Missed", Theme.action)
+                                                note: model.isMissed(d) ? ("Missed", Theme.warning)
                                                     : model.isLate(d) ? ("Read late", Theme.textDim) : nil,
                                                 locked: !model.isAvailable(d),
                                                 onToggle: { Task { await model.toggle(d.day) } },
@@ -1070,7 +1070,7 @@ struct BibleScripture: View {
         case "h":
             Text(b.s.map(\.t).joined().trimmingCharacters(in: .whitespaces))
                 .font(.system(size: 17, weight: .bold, design: .serif))
-                .foregroundStyle(Theme.accent)   // section headings in the app's blue
+                .foregroundStyle(Theme.highlight)   // section headings (JL: the app's blue)
                 .padding(.top, 4)
         case "d":
             Text(b.s.map(\.t).joined().trimmingCharacters(in: .whitespaces))
@@ -1097,7 +1097,7 @@ struct BibleScripture: View {
                 }
                 var vs = AttributedString(v + "\u{00A0}")
                 vs.font = .system(size: 11, weight: .bold)
-                vs.foregroundColor = Theme.accent
+                vs.foregroundColor = Theme.highlight
                 vs.baselineOffset = 6
                 out += vs
             }
@@ -1105,7 +1105,7 @@ struct BibleScripture: View {
             if seg.v != nil { t = String(t.drop(while: { $0 == " " })) }
             var ts = AttributedString(t)
             // Red letter: only text the NASB publisher marks as the words of Jesus.
-            if seg.j == true { ts.foregroundColor = Theme.action }
+            if seg.j == true { ts.foregroundColor = Theme.redLetter }
             out += ts
         }
         return out

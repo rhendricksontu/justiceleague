@@ -9,6 +9,7 @@ enum Config {
         "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx3YXBveGJndGZ1dHVnZGV1ZGdiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMyNzUxNTAsImV4cCI6MjA5ODg1MTE1MH0.yUYHKItYH_oiknkr87KzpLw_PxNROsoZ78IbIl6bZI8"
 
     // Trivia days roll over at midnight Central Time (Oklahoma).
+    static let privacyURL = URL(string: "https://justiceleagueok.com/privacy")!
     static let timeZone = TimeZone(identifier: "America/Chicago")!
 
     // Giphy API key for in-app GIF search. Get a FREE key in ~2 minutes at

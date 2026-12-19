@@ -7,6 +7,7 @@ struct MainTabView: View {
     @State private var selection = 7   // Bible (first tab, opens on launch)
     // An event id tapped from a Comms card, to open directly in the Ops tab.
     @State private var pendingOpsEvent: UUID?
+    @State private var pendingRecipe: UUID?
     @ObservedObject private var pushRouter = PushRouter.shared
 
     @StateObject private var keyboard = KeyboardWatcher()
@@ -30,10 +31,10 @@ struct MainTabView: View {
         #else
         [
             AppTabItem(tag: 7, title: "Bible", icon: "book.fill", badge: app.bibleTodo),
-            AppTabItem(tag: 2, title: "Prayer", icon: "hands.and.sparkles.fill"),
+            AppTabItem(tag: 2, title: "Prayer", icon: "asset:PrayingHands"),
             AppTabItem(tag: 4, title: "Chat", icon: "bubble.left.and.bubble.right.fill", badge: app.chatUnread),
             AppTabItem(tag: 5, title: "Calendar", icon: "calendar", badge: app.eventsUnread),
-            AppTabItem(tag: 8, title: "Kitchen", icon: "fork.knife"),
+            AppTabItem(tag: 8, title: "Recipes", icon: "book.closed.fill"),
         ]
         #endif
     }
@@ -70,7 +71,8 @@ struct MainTabView: View {
         TabView(selection: outerSelection) {
             ChatView(onOpenIntel: { selection = 0 },
                      onOpenOps: { eventId in selection = 5; pendingOpsEvent = eventId },
-                     onOpenSports: { selection = 6 })   // Intel/MWR cards only occur in Justice League
+                     onOpenSports: { selection = 6 },   // Intel/MWR cards only occur in Justice League
+                     onOpenRecipe: { recipeId in selection = 8; pendingRecipe = recipeId })   // The Hearth only
                 .tag(4)
                 .environment(\.tabBarHeight, barInset)
                 .toolbar(.hidden, for: .tabBar)
@@ -110,7 +112,7 @@ struct MainTabView: View {
                 .environment(\.tabBarHeight, barInset)
                 .toolbar(.hidden, for: .tabBar)
 
-            KitchenView()
+            KitchenView(openRecipe: $pendingRecipe)
                 .tag(8)
                 .environment(\.tabBarHeight, barInset)
                 .toolbar(.hidden, for: .tabBar)
@@ -163,6 +165,10 @@ struct MainTabView: View {
             guard phase == .active else { return }
             Task { await app.onForeground(); await app.refreshBadges(); await markRead(for: selection) }
         }
+        #if !JUSTICE_LEAGUE
+        // The Hearth: nothing opens until today's prayer request is shared.
+        .modifier(PrayerGateModifier(recheck: selection))
+        #endif
         #if DEBUG
         .onAppear {
             if let t = ProcessInfo.processInfo.environment["START_TAB"], let i = Int(t) { selection = i }
@@ -328,7 +334,7 @@ struct ProfileView: View {
                     // Required by App Review: the privacy policy and account deletion
                     // must be reachable inside the app.
                     VStack(spacing: 14) {
-                        Link(destination: URL(string: "https://justiceleagueok.com/privacy")!) {
+                        Link(destination: Config.privacyURL) {
                             Text("Privacy Policy")
                                 .font(Theme.label(15, weight: .semibold))
                                 .foregroundStyle(Theme.accent)
@@ -336,7 +342,7 @@ struct ProfileView: View {
                         Button(role: .destructive) { confirmDelete = true } label: {
                             Text("Delete Account")
                                 .font(Theme.label(15, weight: .semibold))
-                                .foregroundStyle(Theme.action)
+                                .foregroundStyle(Theme.warning)
                         }
                         .disabled(deleting)
                     }
@@ -467,7 +473,7 @@ struct EditProfileView: View {
                             }
                         }
                         if let e = errorText {
-                            Text(e).font(Theme.label(13)).foregroundStyle(Theme.action)
+                            Text(e).font(Theme.label(13)).foregroundStyle(Theme.warning)
                         }
                         Button {
                             errorText = nil

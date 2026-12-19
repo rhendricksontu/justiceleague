@@ -118,7 +118,7 @@ struct AvatarPickerView: View {
                             .multilineTextAlignment(.center).padding(.horizontal, 8)
 
                         if let e = errorText {
-                            Text(e).font(Theme.label(13)).foregroundStyle(Theme.action)
+                            Text(e).font(Theme.label(13)).foregroundStyle(Theme.warning)
                         }
 
                         LazyVGrid(columns: columns, spacing: 18) {
@@ -165,7 +165,7 @@ struct AvatarPickerView: View {
                     .lineLimit(1).minimumScaleFactor(0.7)
                 Text(taken ? "Taken" : (selected ? "Yours" : " "))
                     .font(Theme.label(10, weight: .bold))
-                    .foregroundStyle(taken ? Theme.action : Theme.accent)
+                    .foregroundStyle(taken ? Theme.warning : Theme.accent)
             }
         }
         .disabled(taken || savingId != nil)
@@ -192,8 +192,7 @@ struct AvatarPickerView: View {
     }
 }
 
-// An uploaded profile photo from the private profile-photos bucket. Images are
-// cached in memory for the session so lists don't refetch them.
+// An uploaded profile photo from the private profile-photos bucket.
 struct ProfilePhotoImage: View {
     let path: String
     let size: CGFloat
@@ -210,27 +209,32 @@ struct ProfilePhotoImage: View {
     }
 }
 
+// Images from private storage buckets (profile and recipe photos), cached in
+// memory for the session so lists don't refetch them.
 @MainActor
 final class ProfilePhotoCache {
     static let shared = ProfilePhotoCache()
     private var images: [String: UIImage] = [:]
     private var inFlight: [String: Task<UIImage?, Never>] = [:]
 
-    func image(for path: String) async -> UIImage? {
-        if let img = images[path] { return img }
-        if let task = inFlight[path] { return await task.value }
+    func image(for path: String, bucket: String = GroupService.profilePhotoBucket) async -> UIImage? {
+        let key = bucket + "/" + path
+        if let img = images[key] { return img }
+        if let task = inFlight[key] { return await task.value }
         let task = Task<UIImage?, Never> {
-            guard let data = try? await GroupService.profilePhotoData(path) else { return nil }
+            guard let data = try? await GroupService.storageData(bucket: bucket, path: path) else { return nil }
             return UIImage(data: data)
         }
-        inFlight[path] = task
+        inFlight[key] = task
         let img = await task.value
-        inFlight[path] = nil
-        if let img { images[path] = img }
+        inFlight[key] = nil
+        if let img { images[key] = img }
         return img
     }
 
-    func store(_ image: UIImage, for path: String) { images[path] = image }
+    func store(_ image: UIImage, for path: String, bucket: String = GroupService.profilePhotoBucket) {
+        images[bucket + "/" + path] = image
+    }
 }
 
 // Edit Profile row for choosing a real profile photo (The Hearth). The photo is
@@ -305,7 +309,7 @@ private struct PhotoRowLabel: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(Theme.label(16, weight: .bold)).foregroundStyle(.black)
-                Text(subtitle).font(Theme.label(12)).foregroundStyle(failed ? Theme.action : Theme.textDim)
+                Text(subtitle).font(Theme.label(12)).foregroundStyle(failed ? Theme.warning : Theme.textDim)
             }
             Spacer()
             Image(systemName: "chevron.right").foregroundStyle(.black)

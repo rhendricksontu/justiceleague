@@ -478,16 +478,24 @@ enum GroupService {
 
     static let profilePhotoBucket = "profile-photos"
 
-    // Uploads a JPEG to <member_id>/<uuid>.jpg and returns its storage path.
     static func uploadProfilePhoto(_ jpeg: Data, memberId: UUID) async throws -> String {
+        try await uploadJPEG(jpeg, bucket: profilePhotoBucket, memberId: memberId)
+    }
+
+    // Uploads a JPEG to <bucket>/<member_id>/<uuid>.jpg and returns its storage path.
+    static func uploadJPEG(_ jpeg: Data, bucket: String, memberId: UUID) async throws -> String {
         let path = "\(memberId.uuidString.lowercased())/\(UUID().uuidString.lowercased()).jpg"
-        try await db.storage.from(profilePhotoBucket)
+        try await db.storage.from(bucket)
             .upload(path, data: jpeg, options: FileOptions(contentType: "image/jpeg", upsert: false))
         return path
     }
 
-    static func profilePhotoData(_ path: String) async throws -> Data {
-        try await db.storage.from(profilePhotoBucket).download(path: path)
+    static func storageData(bucket: String, path: String) async throws -> Data {
+        try await db.storage.from(bucket).download(path: path)
+    }
+
+    static func removeStorageObject(bucket: String, path: String) async throws {
+        _ = try await db.storage.from(bucket).remove(paths: [path])
     }
 
 }

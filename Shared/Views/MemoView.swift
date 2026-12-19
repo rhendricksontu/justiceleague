@@ -265,7 +265,7 @@ struct ArmyMemoComposerSheet: View {
                         }
                         if let gateMessage {
                             Text(gateMessage)
-                                .font(Theme.label(14)).foregroundStyle(Theme.action)
+                                .font(Theme.label(14)).foregroundStyle(Theme.warning)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         fieldLabel(Copy.memoPrompt)
@@ -281,7 +281,7 @@ struct ArmyMemoComposerSheet: View {
                                 .foregroundStyle(.black)
                                 .font(Theme.label(16, weight: .regular))
                             if let e = errorText {
-                                Text(e).font(Theme.label(13)).foregroundStyle(Theme.action)
+                                Text(e).font(Theme.label(13)).foregroundStyle(Theme.warning)
                             }
                             Button { submit() } label: {
                                 if working { ProgressView().tint(.black) } else { Text(Copy.saveMemo) }
@@ -290,7 +290,7 @@ struct ArmyMemoComposerSheet: View {
                             .disabled(working || text.trimmed.isEmpty)
                             if memo != nil {
                                 Button { deleteMemo() } label: { Text(Copy.deleteMemo) }
-                                    .buttonStyle(ActionButtonStyle(tint: Theme.action, fg: Theme.onPrimary))
+                                    .buttonStyle(ActionButtonStyle(tint: Theme.warning, fg: Theme.onPrimary))
                                     .disabled(working)
                             }
                         } else {

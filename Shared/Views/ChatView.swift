@@ -908,6 +908,7 @@ struct ChatView: View {
     var onOpenIntel: () -> Void = {}
     var onOpenOps: (UUID?) -> Void = { _ in }
     var onOpenSports: () -> Void = {}
+    var onOpenRecipe: (UUID?) -> Void = { _ in }
     @Environment(AppState.self) private var app
     @Environment(\.scenePhase) private var scenePhase
     @State private var model = ChatModel()
@@ -1122,6 +1123,7 @@ struct ChatView: View {
                                        onOpenIntel: onOpenIntel,
                                        onOpenOps: onOpenOps,
                                        onOpenSports: onOpenSports,
+                                       onOpenRecipe: onOpenRecipe,
                                        onRetry: { model.retry(msg.id) },
                                        uploadProgress: model.uploadProgress[msg.id])
                             .id(msg.id)
@@ -1426,9 +1428,9 @@ struct ChatView: View {
     private var recordingBar: some View {
         HStack(spacing: 14) {
             Button { recorder.cancel() } label: {
-                Image(systemName: "trash").font(.system(size: 22)).foregroundStyle(Theme.action)
+                Image(systemName: "trash").font(.system(size: 22)).foregroundStyle(Theme.warning)
             }
-            Circle().fill(Theme.action).frame(width: 10, height: 10)
+            Circle().fill(Theme.warning).frame(width: 10, height: 10)
             TimelineView(.periodic(from: .now, by: 0.2)) { _ in
                 Text(timeString(recorder.currentTime))
                     .font(Theme.label(16, weight: .bold)).monospacedDigit().foregroundStyle(.black)
@@ -1680,6 +1682,7 @@ struct MessageRow: View {
     var onOpenIntel: () -> Void = {}
     var onOpenOps: (UUID?) -> Void = { _ in }
     var onOpenSports: () -> Void = {}
+    var onOpenRecipe: (UUID?) -> Void = { _ in }
     var onRetry: () -> Void = {}
     var uploadProgress: Double? = nil
 
@@ -1704,7 +1707,7 @@ struct MessageRow: View {
                         Text("Not delivered. Tap to retry.")
                     }
                     .font(Theme.label(11, weight: .semibold))
-                    .foregroundStyle(Theme.action)
+                    .foregroundStyle(Theme.warning)
                 }
                 .buttonStyle(.plain)
                 .padding(.trailing, 6)
@@ -1734,6 +1737,7 @@ struct MessageRow: View {
                     case "trivia_new": onOpenIntel()
                     case "pickem_new", "pickem_missing": onOpenSports()
                     case "event_created", "event_updated": onOpenOps(message.meta?.eventId)
+                    case "recipe_new": onOpenRecipe(message.meta?.recipeId)
                     default: break   // cancelled / answered / revealed aren't navigable
                     }
                 }
@@ -1817,12 +1821,35 @@ struct MessageRow: View {
                     Label(loc, systemImage: "mappin.and.ellipse").font(Theme.label(13)).foregroundStyle(.black)
                 }
                 Text(Copy.calendarCardHint).font(Theme.label(12)).foregroundStyle(Theme.textDim)
+            #if !JUSTICE_LEAGUE
+            case "recipe_new":
+                HStack {
+                    triviaHeader("book.closed.fill", "NEW RECIPE")
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.accent)
+                }
+                HStack(alignment: .center, spacing: 12) {
+                    RecipeChatThumb(photoPath: message.meta?.photoPath, category: message.meta?.category, size: 60)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(message.meta?.title ?? message.text)
+                            .font(Theme.label(16, weight: .semibold)).foregroundStyle(.black)
+                        if let c = message.meta?.category.flatMap(RecipeCategory.init(rawValue:)) {
+                            Text(c.title).font(Theme.label(13, weight: .semibold)).foregroundStyle(Theme.highlight)
+                        }
+                        if let n = message.meta?.name {
+                            Text("from \(n)").font(Theme.label(13)).foregroundStyle(Theme.textDim)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                Text("Tap to view in the Recipe Book.").font(Theme.label(12)).foregroundStyle(Theme.textDim)
+            #endif
             case "event_cancelled":
                 HStack(spacing: 8) {
                     Image(systemName: "calendar.badge.minus")
                     Text("EVENT CANCELLED").font(Theme.label(12, weight: .bold)).tracking(1.5)
                 }
-                .foregroundStyle(Theme.action)
+                .foregroundStyle(Theme.warning)
                 Text(message.meta?.title ?? message.text)
                     .font(Theme.label(16, weight: .semibold)).foregroundStyle(.black)
                 if let when = eventWhen(message.meta) {
@@ -1932,7 +1959,7 @@ struct MessageRow: View {
         .background(Theme.surface)
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16)
-            .strokeBorder((message.kind == "event_cancelled" ? Theme.action : Theme.accent).opacity(0.5), lineWidth: 1.5))
+            .strokeBorder((message.kind == "event_cancelled" ? Theme.warning : Theme.accent).opacity(0.5), lineWidth: 1.5))
     }
 
     // "Fri Jul 20 · 6:00 PM" (single day) or "Fri Jul 20 – Sat Jul 21" (multi-day),
@@ -2007,7 +2034,7 @@ struct MessageRow: View {
         switch c { case .some(true): return "checkmark.circle.fill"; case .some(false): return "xmark.circle.fill"; case .none: return "minus.circle" }
     }
     private func gradeColor(_ c: Bool?) -> Color {
-        switch c { case .some(true): return Avatars.badgeGreen; case .some(false): return Theme.action; case .none: return Theme.textDim }
+        switch c { case .some(true): return Avatars.badgeGreen; case .some(false): return Theme.warning; case .none: return Theme.textDim }
     }
 
     private var standardLayout: some View {
@@ -2436,7 +2463,7 @@ struct ReactionOverlay: View {
                 Spacer()
                 Image(systemName: icon)
             }
-            .foregroundStyle(role == .destructive ? Theme.action : .black)
+            .foregroundStyle(role == .destructive ? Theme.warning : .black)
             .padding(.horizontal, 16).padding(.vertical, 13)
         }
     }

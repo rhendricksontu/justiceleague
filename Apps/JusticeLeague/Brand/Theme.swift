@@ -14,6 +14,9 @@ enum Theme {
     static let accent       = Color(hex: 0x009FCB) // Joe star blue
     static let gold         = Color(hex: 0xC1912E) // medals only
     static let accentDeep   = Color(hex: 0x4E5C2A) // military green accent
+    static let highlight    = Color(hex: 0x009FCB) // same as accent (non-tappable accents)
+    static let warning      = Color(hex: 0xD2042D) // same as action (errors, deletes, missed)
+    static let redLetter    = Color(hex: 0xD2042D) // cherry red, words of Jesus (same as action)
 
     static let textPrimary  = Color(hex: 0x17181C)
     static let textDim      = Color(hex: 0x6F6A5C)

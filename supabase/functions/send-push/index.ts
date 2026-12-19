@@ -73,6 +73,7 @@ Deno.serve(async (req) => {
   let eventId = "";
   let questionId = "";
   let responseId = "";
+  let recipeId = "";
   let championMonth = "";
   let kind = "";
   let evTitle = "";
@@ -89,6 +90,7 @@ Deno.serve(async (req) => {
     eventId = String(body?.event_id ?? "");
     questionId = String(body?.question_id ?? "");
     responseId = String(body?.response_id ?? "");
+    recipeId = String(body?.recipe_id ?? "");
     championMonth = String(body?.champion_month ?? "");
     kind = String(body?.kind ?? "");
     evTitle = String(body?.event_title ?? "");
@@ -103,7 +105,7 @@ Deno.serve(async (req) => {
     return new Response("bad_request", { status: 400 });
   }
   const isBible = kind === "bible_morning" || kind === "bible_nudge";
-  if (!messageId && !eventId && !questionId && !responseId && !championMonth &&
+  if (!messageId && !eventId && !questionId && !responseId && !championMonth && !recipeId &&
       kind !== "deleted" && kind !== "pickem_slate" && !isBible) {
     return new Response("no_id", { status: 400 });
   }
@@ -220,6 +222,20 @@ Deno.serve(async (req) => {
     onlyMembers = payloadOnlyMembers ?? [];
     threadId = "league-bible";
     tapRoute = "bible";
+  } else if (recipeId) {
+    // The Hearth: a member shared a recipe (the Front Porch card is posted by the trigger).
+    const { data: r } = await admin
+      .from("recipes")
+      .select("id, title, member_id, members!recipes_member_id_fkey(display_name)")
+      .eq("id", recipeId)
+      .maybeSingle();
+    if (!r) return new Response("recipe_not_found", { status: 404 });
+    const who = (r.members as { display_name?: string } | null)?.display_name ?? "Someone";
+    title = `${who} shared a recipe`;
+    preview = r.title as string;
+    excludeMember = r.member_id as string;
+    threadId = "hearth-recipes";
+    tapRoute = "kitchen";
   } else if (responseId) {
     const { data: resp } = await admin
       .from("trivia_responses")

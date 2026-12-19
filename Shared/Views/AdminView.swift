@@ -107,7 +107,7 @@ struct AdminView: View {
                         }
                     }
                     if let e = model.errorText {
-                        Text(e).font(Theme.label(13)).foregroundStyle(Theme.action)
+                        Text(e).font(Theme.label(13)).foregroundStyle(Theme.warning)
                     }
                 }
                 .padding(20)
@@ -160,7 +160,7 @@ struct BibleRecapAdminPanel: View {
                 if let message {
                     Text(message)
                         .font(Theme.label(13, weight: .bold))
-                        .foregroundStyle(failed ? Theme.action : Avatars.badgeGreen)
+                        .foregroundStyle(failed ? Theme.warning : Avatars.badgeGreen)
                 }
             }
         }
@@ -256,7 +256,7 @@ struct AddMemberView: View {
                             }
                         }
                         if let e = model.errorText {
-                            Text(e).font(Theme.label(13)).foregroundStyle(Theme.action)
+                            Text(e).font(Theme.label(13)).foregroundStyle(Theme.warning)
                         }
                         Button {
                             working = true
@@ -323,7 +323,7 @@ struct EditMemberView: View {
                     }
 
                     if let e = errorText {
-                        Text(e).font(Theme.label(13)).foregroundStyle(Theme.action)
+                        Text(e).font(Theme.label(13)).foregroundStyle(Theme.warning)
                     }
 
                     Button {
@@ -349,7 +349,7 @@ struct EditMemberView: View {
 
                     if !isSelf {
                         Button("DELETE MEMBER") { confirmDelete = true }
-                            .buttonStyle(ActionButtonStyle(tint: Theme.action, fg: Theme.onPrimary))
+                            .buttonStyle(ActionButtonStyle(tint: Theme.warning, fg: Theme.onPrimary))
                             .disabled(working)
                     }
                 }

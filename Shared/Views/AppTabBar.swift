@@ -37,14 +37,24 @@ struct AppTabBar: View {
         .padding(.bottom, 2)
     }
 
+    // An SF Symbol name, or "asset:Name" for a custom template image in the app's
+    // asset catalog (e.g. The Hearth's praying hands).
+    @ViewBuilder private func tabIcon(_ icon: String) -> some View {
+        if icon.hasPrefix("asset:") {
+            Image(String(icon.dropFirst(6))).renderingMode(.template)
+                .resizable().scaledToFit().frame(width: 28, height: 27)
+        } else {
+            Image(systemName: icon).font(.system(size: 21, weight: .semibold))
+        }
+    }
+
     private func tabButton(_ item: AppTabItem) -> some View {
         let isOn = item.tag == selection
         return Button {
             if selection != item.tag { selection = item.tag }
         } label: {
             VStack(spacing: 3) {
-                Image(systemName: item.icon)
-                    .font(.system(size: 21, weight: .semibold))
+                tabIcon(item.icon)
                     .frame(height: 26)
                     .overlay(alignment: .topTrailing) {
                         if item.badge > 0 { badge(item.badge).offset(x: 12, y: -5) }

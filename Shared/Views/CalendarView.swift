@@ -684,7 +684,7 @@ struct EventCard: View {
     }
 
     private func color(_ s: RSVPStatus) -> Color {
-        switch s { case .yes: return Theme.accent; case .no: return Theme.action; case .maybe: return Avatars.badgeGreen }
+        switch s { case .yes: return Theme.accent; case .no: return Theme.warning; case .maybe: return Avatars.badgeGreen }
     }
 }
 
@@ -808,7 +808,7 @@ struct EventDetailView: View {
 
                         if canManage {
                             Button("DELETE EVENT") { confirmDelete = true }
-                                .buttonStyle(ActionButtonStyle(tint: Theme.action, fg: Theme.onPrimary))
+                                .buttonStyle(ActionButtonStyle(tint: Theme.warning, fg: Theme.onPrimary))
                         }
                     }
                     .padding(20)
@@ -899,7 +899,7 @@ struct EventDetailView: View {
 
     private func badge(_ s: RSVPStatus) -> String { s.label }   // Yes / Maybe / No, matching the buttons
     private func color(_ s: RSVPStatus) -> Color {
-        switch s { case .yes: return Theme.accent; case .no: return Theme.action; case .maybe: return Avatars.badgeGreen }
+        switch s { case .yes: return Theme.accent; case .no: return Theme.warning; case .maybe: return Avatars.badgeGreen }
     }
 }
 
@@ -1024,7 +1024,7 @@ struct EventEditView: View {
                                 }
                             }
                         }
-                        if let e = errorText { Text(e).font(Theme.label(13)).foregroundStyle(Theme.action) }
+                        if let e = errorText { Text(e).font(Theme.label(13)).foregroundStyle(Theme.warning) }
 
                         Button { save() } label: {
                             if working { ProgressView().tint(.black) } else { Text(editing == nil ? "CREATE EVENT" : "SAVE CHANGES") }

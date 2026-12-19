@@ -6,7 +6,7 @@ enum Avatars {
     static let all: [AvatarOption] = []
 
     // Badge ring colors used behind avatars across shared screens.
-    static let badgeGreen     = Color(hex: 0x6B4E3D)
-    static let badgeGreenTop  = Color(hex: 0x7D5D49)
-    static let badgeGreenEdge = Color(hex: 0x4E382B)
+    static let badgeGreen     = Color(hex: 0x6B4F58)
+    static let badgeGreenTop  = Color(hex: 0x7D5F69)
+    static let badgeGreenEdge = Color(hex: 0x4F3940)
 }

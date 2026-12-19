@@ -51,7 +51,7 @@ struct LoginView: View {
                         if let err = app.loginError {
                             Text(err)
                                 .font(Theme.label(13, weight: .medium))
-                                .foregroundStyle(Theme.action)
+                                .foregroundStyle(Theme.warning)
                         }
 
                         Button {

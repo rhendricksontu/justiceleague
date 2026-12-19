@@ -270,7 +270,7 @@ struct MemoDetailView: View {
             if let onDelete {
                 Divider().frame(height: 26)
                 Button { onDelete() } label: {
-                    Image(systemName: "trash").font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.action).padding(6)
+                    Image(systemName: "trash").font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.warning).padding(6)
                 }
                 .buttonStyle(.plain)
             }

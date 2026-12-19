@@ -1,24 +1,27 @@
 import SwiftUI
 
-// The Hearth: warm and homey. Cream linen background, walnut ink, ember red for
-// action and a deep sage accent, with an elegant serif display face.
+// The Hearth: soft and earthy. Rose-linen background, plum-mauve throughout and cherry
+// red for warnings, errors and anything missed, with an elegant serif display face.
 enum Theme {
-    static let background   = Color(hex: 0xF6F0E6) // cream linen
-    static let surface      = Color(hex: 0xFFFDF9) // warm white cards
-    static let surfaceHi    = Color(hex: 0xEFE6D8) // subtle raised panel
-    static let line         = Color(hex: 0xE2D6C4) // hairline borders
+    static let background   = Color(hex: 0xF4EEEC) // rose linen
+    static let surface      = Color(hex: 0xFFFBFA) // warm white cards
+    static let surfaceHi    = Color(hex: 0xEADFDC) // subtle raised panel
+    static let line         = Color(hex: 0xE0D3CF) // hairline borders
 
-    static let ink          = Color(hex: 0x2B1E16) // walnut, headings
-    static let action       = Color(hex: 0xB5462B) // ember, primary action
-    static let accent       = Color(hex: 0x4F7A5A) // deep sage, links and highlights
-    static let gold         = Color(hex: 0xC89B3C) // brass
-    static let accentDeep   = Color(hex: 0x6B4E3D) // dark oak
+    static let ink          = Color(hex: 0x2E2328) // deep plum-brown, headings
+    static let action       = Color(hex: 0x9B5F72) // mauve, buttons
+    static let accent       = Color(hex: 0x9B5F72) // mauve, links, tabs, chips
+    static let highlight    = Color(hex: 0x9B5F72) // mauve (non-tappable accents)
+    static let warning      = Color(hex: 0xD2042D) // cherry red: errors, deletes, missed
+    static let gold         = Color(hex: 0xC8A98B) // soft clay gold
+    static let accentDeep   = Color(hex: 0x6B4F58) // mulberry brown
+    static let redLetter    = Color(hex: 0x8A0303) // blood red, words of Jesus
 
-    static let textPrimary  = Color(hex: 0x2B1E16)
-    static let textDim      = Color(hex: 0x7A6A5C)
-    static let tan          = Color(hex: 0x8A7560) // secondary labels
-    static let onPrimary    = Color(hex: 0xFFFFFF) // text on ember buttons
-    static let onAccent     = Color(hex: 0xFFFFFF) // text on sage buttons
+    static let textPrimary  = Color(hex: 0x2E2328)
+    static let textDim      = Color(hex: 0x857479)
+    static let tan          = Color(hex: 0x8F7C80) // secondary labels
+    static let onPrimary    = Color(hex: 0xFFFFFF) // text on mauve buttons
+    static let onAccent     = Color(hex: 0xFFFFFF) // text on mauve buttons
 
     // Display face: the system serif (New York), bold.
     static func stencil(_ size: CGFloat) -> Font {
@@ -64,7 +67,7 @@ struct StencilTitle: View {
     }
 
     private var rule: some View {
-        Capsule().fill(Theme.action.opacity(0.8))
+        Capsule().fill(Theme.highlight.opacity(0.8))
             .frame(width: size * 0.9, height: max(1.5, size * 0.06))
     }
 }
@@ -85,11 +88,11 @@ struct AppWordmark: View {
                     .foregroundStyle(Theme.ink)
             }
             HStack(spacing: 8) {
-                Capsule().fill(Theme.action).frame(width: 24, height: 2)
+                Capsule().fill(Theme.highlight).frame(width: 24, height: 2)
                 Text(tagline)
                     .font(Theme.label(11, weight: .semibold)).tracking(2.2)
                     .foregroundStyle(Theme.accentDeep)
-                Capsule().fill(Theme.action).frame(width: 24, height: 2)
+                Capsule().fill(Theme.highlight).frame(width: 24, height: 2)
             }
         }
     }
