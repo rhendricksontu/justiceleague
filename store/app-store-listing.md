@@ -62,8 +62,7 @@ DAILY INTEL (TRIVIA)
 MWR (PICK 'EM)
 - Pick 'em against the spread with a group leaderboard
 
-Justice League is invite-only. Members are added by an administrator, so it
-stays your group and only your group.
+Justice League is invite-only. Members are added by an administrator, so it stays your group and only your group.
 ```
 
 ### Keywords (100 char max, comma-separated, no spaces needed)
@@ -92,32 +91,25 @@ https://justiceleagueok.com
 
 The app is phone-gated, so the reviewer needs a working login.
 
-1. Add a demo member to the roster in the app: name "App Reviewer", phone
-   `+1 405-555-0100` (or any number you control that's on the roster).
+1. Use the existing test account, `(555) 555-1234`. Make sure it's still on the
+   roster (Special Forces) and active before submitting.
 2. In this section:
    - **Sign-in required:** Yes
-   - **Demo account, User name:** `4055550100`
+   - **Demo account, User name:** `5555551234`
    - **Demo account, Password:** `n/a`
-   - **Notes:**
-     ```
-     This is a private, invite-only group app. To sign in, open the app and
-     enter the phone number 4055550100 on the login screen (no password or
-     SMS code is required; the number is pre-added to the roster). You will be
-     signed in as "App Reviewer" with access to the Bible reading plan,
-     memos, chat, the calendar, daily trivia, and pick 'em.
-
-     The group's Bible reading plan begins January 1, 2027. Before then the
-     Bible tab shows a countdown, but Day 1's Read button already works, and
-     the Bible icon at the top right opens the full reader.
-
-     Account deletion: tap your avatar (top left) > Delete Account. The
-     privacy policy is linked on the same screen.
-
-     User-generated content: members can Report any message (long-press a
-     message > Report Message) and Block any member (long-press > Block). An
-     administrator reviews reports and can remove content or members.
-     ```
    - **Contact:** your name, phone, email.
+   - **Notes:** paste the block below as is. Each paragraph is a single line so
+     it doesn't pick up stray line breaks or indentation.
+
+```
+This is a private, invite-only group app. To sign in, open the app and enter the phone number 5555551234 on the login screen. No password or SMS code is required; the number is already on the roster. You will be signed in as a test member with access to the Bible reading plan, memos, chat, the calendar, daily trivia, and pick 'em.
+
+The group's Bible reading plan begins January 1, 2027. Until then the Bible tab shows a countdown, but Day 1's Read button already works, and the book icon at the top right opens the full Bible reader.
+
+Account deletion: tap your avatar (top left), then Delete Account. The privacy policy is linked on the same screen. Deleting the test account removes it, so please contact us if you need it restored.
+
+User-generated content: members can report any message (long-press a message, then Report Message) and block any member (long-press, then Block). An administrator reviews reports and can remove content or members.
+```
 
 ---
 
