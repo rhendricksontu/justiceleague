@@ -1,0 +1,27 @@
+// User-facing wording that differs between the apps. Shared screens read these
+// instead of hard-coding one group's voice.
+enum Copy {
+    static let loginTitle = "REPORT FOR DUTY"
+    static let profileTagline = "FOUNDING FATHER"
+    static let rosterTitle = "Special Forces"
+    static let newMemberTitle = "New Recruit"
+    static let editMemberTitle = "Edit Soldier"
+    static let memberFallbackName = "Soldier"
+    static let chatTitle = "Command Center"
+    static let chatEmpty = "No messages yet. Break the silence, soldier."
+    static let calendarTitle = "Special Ops"
+    static let calendarCardHint = "Tap to view in the Ops tab."
+    static let memosTitle = "League Memos"
+    static let memoTitle = "League Memo"
+    static let missingMemoTitle = "Missing Memo"
+    static let memoNoun = "memo"
+    static let memoFiledSuffix = "FILED"
+    static let allMemosFiled = "Everyone's filed their memo."
+    static let bibleProgressTitle = "Roll Call"
+    static let avatarNoun = "G.I. Joe"
+    static let memosSection = "MEMOS"
+    static let yourMemoSection = "YOUR MEMO"
+    static let memoPrompt = "What's on your mind for today?"
+    static let saveMemo = "SAVE MEMO"
+    static let deleteMemo = "DELETE MEMO"
+}
