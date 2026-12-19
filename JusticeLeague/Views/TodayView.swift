@@ -51,6 +51,7 @@ struct TodayView: View {
                 .refreshable { await refreshAll() }
                 .scrollDismissesKeyboard(.immediately)
             }
+            .reservesJoeTabBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 BareToolbarItem(.topBarLeading) { ProfileAvatarButton() }

@@ -956,6 +956,7 @@ struct ChatView: View {
                     messageList
                     inputBar
                 }
+                .reservesJoeTabBar()
                 if let target = reactionTarget {
                     ReactionOverlay(
                         message: target,

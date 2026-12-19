@@ -13,6 +13,7 @@
 		1EBBAEF1CEBDBCE3121C9E63 /* MemoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B392E9A22FDC47E59CAC207 /* MemoView.swift */; };
 		1F257D71E233FC97A9C04413 /* SupabaseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33930753A3BBBE11C7E8E5A8 /* SupabaseManager.swift */; };
 		21FAF17B2D1EED17D85F5CA2 /* RecapAudioPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9B6E8837E56EADF437D6D4F /* RecapAudioPlayer.swift */; };
+		224BC3843483D4D7ED377C55 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 6B39C035D77D66B190BEF2DB /* PrivacyInfo.xcprivacy */; };
 		2617E77FD5A0EA2CD5E4A5A1 /* JoeTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75BD0F4FDDACC9C8609DBF74 /* JoeTabBar.swift */; };
 		27B183D628284BB5E64D572D /* JusticeLeagueApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13308E8C9C4C3847C47977CC /* JusticeLeagueApp.swift */; };
 		32C3C9FB12C5C2FAF1E6CB09 /* RecapPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07F8D0D0253787B48731BB17 /* RecapPlayerView.swift */; };
@@ -69,6 +70,7 @@
 		49766271DB5167CAF594DCB7 /* JusticeLeague-Release.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "JusticeLeague-Release.entitlements"; sourceTree = "<group>"; };
 		4F4DE8780321056AC60F9FBB /* TodayModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayModel.swift; sourceTree = "<group>"; };
 		67F9AC78A0943CD1C1EA81A5 /* Anton-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Anton-OFL.txt"; sourceTree = "<group>"; };
+		6B39C035D77D66B190BEF2DB /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		6EDBF701839A0E1A5BA72C09 /* BibleOffline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BibleOffline.swift; sourceTree = "<group>"; };
 		75BD0F4FDDACC9C8609DBF74 /* JoeTabBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JoeTabBar.swift; sourceTree = "<group>"; };
 		760719996BFC647E5C926F38 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
@@ -128,6 +130,7 @@
 				C39B918CA25042AF31BC665C /* Info.plist */,
 				49766271DB5167CAF594DCB7 /* JusticeLeague-Release.entitlements */,
 				B490A39B504E6410F11B3B26 /* JusticeLeague.entitlements */,
+				6B39C035D77D66B190BEF2DB /* PrivacyInfo.xcprivacy */,
 				28260141B162DA0F6BD7237F /* App */,
 				65337667BAC3BD8ECE9DD2CF /* Models */,
 				0755486FF06681CC071D9633 /* Resources */,
@@ -297,6 +300,7 @@
 				E78A0312565423EEB1D5C46C /* Anton-OFL.txt in Resources */,
 				BD3A00B2DC74B39F77E25479 /* Anton-Regular.ttf in Resources */,
 				B04F2B034C68EDEAD33A3580 /* Assets.xcassets in Resources */,
+				224BC3843483D4D7ED377C55 /* PrivacyInfo.xcprivacy in Resources */,
 				4706C5C99617ADFACDD280FF /* comms.caf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

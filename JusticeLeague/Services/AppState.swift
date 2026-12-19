@@ -153,6 +153,24 @@ final class AppState {
         PushManager.shared.onSignOut()
     }
 
+    enum DeleteAccountError: Error { case lastAdmin, failed }
+
+    // Permanently deletes the signed-in member's account and everything tied to it
+    // (the delete_my_account RPC), then signs out locally. The server has already
+    // removed the auth user, so only the local session needs clearing.
+    func deleteAccount() async throws {
+        do {
+            try await client.rpc("delete_my_account").execute()
+        } catch {
+            if "\(error)".contains("last_admin") { throw DeleteAccountError.lastAdmin }
+            throw DeleteAccountError.failed
+        }
+        try? await client.auth.signOut(scope: .local)
+        currentMember = nil
+        phase = .signedOut
+        PushManager.shared.onSignOut()
+    }
+
     // Returning from the background: make sure the auth token is still valid so
     // data queries don't fail with a stale session (which looked like the app
     // "lost" all its data). Accessing `.session` refreshes an expired token.

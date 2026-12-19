@@ -106,6 +106,7 @@ struct MemoView: View {
                 }
                 .refreshable { await model.load() }
             }
+            .reservesJoeTabBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 BareToolbarItem(.topBarLeading) { ProfileAvatarButton() }

@@ -15,11 +15,18 @@ Copy/paste these into the matching fields. Anything in **[brackets]** you fill i
 
 ---
 
-## Version 1.0, "Prepare for Submission"
+## Current version, "Prepare for Submission"
 
 ### Promotional Text (170 char, editable anytime)
 ```
-Rally the crew: group chat, daily trivia with a live leaderboard, a shared ops calendar, and a Hall of Fame, all in one command center for your men's group.
+Read the Bible together in 2027, chat with the crew, play daily trivia and pick 'em, and keep the group calendar, all in one command center for your men's group.
+```
+
+### What's New in This Version (1.12)
+```
+New Bible tab: follow The Bible Recap's chronological plan with the group starting January 1. Read each day's passages (NASB 1995), listen to or watch the day's recap, mark your reading done, and see the group's progress on the Roll Call.
+
+Also new: a full Bible reader that picks up where you left off, account deletion and a privacy policy link on your profile, and layout fixes for the latest iOS.
 ```
 
 ### Description
@@ -28,24 +35,32 @@ Justice League is the private command center for your men's group.
 
 Everything your crew needs, in one place:
 
+BIBLE
+- Read through the Bible together with The Bible Recap's chronological plan
+- Each day's passages in the NASB 1995, plus the day's recap to listen to or watch
+- Mark your reading done and keep your streak; the Roll Call shows the group's progress
+- A full Bible reader that opens right where you left off
+
+MEMOS
+- Daily memos from the group with comments and reactions
+
 COMMAND CENTER (CHAT)
 - Fast group messaging with photos, videos, GIFs, files, and voice messages
 - React with any emoji, reply, and pin the good stuff
 - An archive of every link and file the group has shared
+
+SPECIAL OPS (CALENDAR)
+- A shared group calendar for events, including multi-day and repeating events
+- RSVP yes / maybe / no and see who's in
+- Get notified when new events are added or changed
 
 DAILY INTEL (TRIVIA)
 - A new trivia question every day
 - Submit your answer, then see how everyone did
 - A live monthly leaderboard and a Hall of Fame for past champions
 
-SPECIAL OPS (CALENDAR)
-- A shared group calendar for events, including multi-day events
-- RSVP yes / maybe / no and see who's in
-- Get notified when new events are added or changed
-
-SPECIAL FORCES (ROSTER)
-- The full member roster with G.I. Joe codenames
-- Tap a phone number to text a teammate
+MWR (PICK 'EM)
+- Pick 'em against the spread with a group leaderboard
 
 Justice League is invite-only. Members are added by an administrator, so it
 stays your group and only your group.
@@ -53,7 +68,7 @@ stays your group and only your group.
 
 ### Keywords (100 char max, comma-separated, no spaces needed)
 ```
-group,chat,men,trivia,leaderboard,calendar,rsvp,club,team,roster,messaging,friends,community
+bible,reading plan,group,chat,men,trivia,pick em,leaderboard,calendar,rsvp,club,team,community
 ```
 
 ### Support URL
@@ -68,7 +83,7 @@ https://justiceleagueok.com
 ```
 
 ### Version / Copyright
-- **Version:** 1.0
+- **Version:** 1.12
 - **Copyright:** `2026 [Your Name]`
 
 ---
@@ -88,8 +103,15 @@ The app is phone-gated, so the reviewer needs a working login.
      This is a private, invite-only group app. To sign in, open the app and
      enter the phone number 4055550100 on the login screen (no password or
      SMS code is required; the number is pre-added to the roster). You will be
-     signed in as "App Reviewer" with access to chat, daily trivia, the
-     calendar, and the roster.
+     signed in as "App Reviewer" with access to the Bible reading plan,
+     memos, chat, the calendar, daily trivia, and pick 'em.
+
+     The group's Bible reading plan begins January 1, 2027. Before then the
+     Bible tab shows a countdown, but Day 1's Read button already works, and
+     the Bible icon at the top right opens the full reader.
+
+     Account deletion: tap your avatar (top left) > Delete Account. The
+     privacy policy is linked on the same screen.
 
      User-generated content: members can Report any message (long-press a
      message > Report Message) and Block any member (long-press > Block). An
@@ -111,6 +133,9 @@ Answer "Yes, we collect data," then declare:
 | Audio Data (User Content) | Yes | App Functionality | Yes | No |
 | Other User Content (messages, files) | Yes | App Functionality | Yes | No |
 | Device ID / Push token | Yes | App Functionality | Yes | No |
+
+Bible reading progress counts as Other User Content. These match the app's
+privacy manifest (JusticeLeague/PrivacyInfo.xcprivacy); keep the two in sync.
 
 - **Tracking:** No.
 - **Third-party advertising / analytics:** No.

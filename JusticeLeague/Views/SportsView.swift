@@ -14,6 +14,7 @@ struct SportsView: View {
                     .padding(20)
                 }
             }
+            .reservesJoeTabBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 BareToolbarItem(.topBarLeading) { ProfileAvatarButton() }

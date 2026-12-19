@@ -46,7 +46,7 @@ struct TriviaQuestion: Codable, Identifiable, Hashable {
     let id: UUID
     var questionDate: Date
     var prompt: String
-    var createdBy: UUID
+    var createdBy: UUID?   // nil once the author's account is deleted
     var revealed: Bool
     var revealedAt: Date?
     var gradingLocked: Bool?   // persisted lock override (current day only)

@@ -10,6 +10,9 @@ struct MainTabView: View {
     @ObservedObject private var pushRouter = PushRouter.shared
 
     @StateObject private var keyboard = KeyboardWatcher()
+    // Measured height of the floating tab bar (plus Now Playing bar, when shown).
+    @State private var barHeight: CGFloat = 0
+    private var barInset: CGFloat { keyboard.isVisible ? 0 : barHeight }
 
     // Tab order for the custom bar. Tags are unchanged from the old system tab bar so
     // badge/read logic, push routes and START_TAB keep working.
@@ -54,27 +57,33 @@ struct MainTabView: View {
                      onOpenOps: { eventId in selection = 5; pendingOpsEvent = eventId },
                      onOpenSports: { selection = 6 })
                 .tag(4)
+                .environment(\.joeBarHeight, barInset)
                 .toolbar(.hidden, for: .tabBar)
 
             MemoView()
                 .tag(2)
+                .environment(\.joeBarHeight, barInset)
                 .toolbar(.hidden, for: .tabBar)
 
             BibleView()
                 .tag(7)
+                .environment(\.joeBarHeight, barInset)
                 .toolbar(.hidden, for: .tabBar)
 
             TodayView()
                 .tag(0)
+                .environment(\.joeBarHeight, barInset)
                 .toolbar(.hidden, for: .tabBar)
 
             TabView(selection: innerSelection) {
                 SportsView()
                     .tag(6)
+                    .environment(\.joeBarHeight, barInset)
                     .toolbar(.hidden, for: .tabBar)
 
                 CalendarView(openEvent: $pendingOpsEvent)
                     .tag(5)
+                    .environment(\.joeBarHeight, barInset)
                     .toolbar(.hidden, for: .tabBar)
             }
             .tag(Self.groupSlot)
@@ -83,12 +92,15 @@ struct MainTabView: View {
         .onChange(of: selection) { _, tab in
             if Self.innerTabs.contains(tab) { lastInnerTab = tab }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        // The bar floats over the tabs; each tab reserves its measured height as
+        // bottom safe area via `.reservesJoeTabBar()` (see below).
+        .overlay(alignment: .bottom) {
             if !keyboard.isVisible {
                 VStack(spacing: 8) {
                     NowPlayingBar()          // Bible Recap podcast, while one is loaded
                     JoeTabBar(items: tabItems, selection: $selection)
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
             }
         }
         .sheet(isPresented: Binding(get: { RecapAudioPlayer.shared.showPlayer },
@@ -216,6 +228,9 @@ struct RealtimeCreatedByRow: Decodable { let created_by: UUID? }
 struct ProfileView: View {
     @Environment(AppState.self) private var app
     @State private var showEdit = false
+    @State private var confirmDelete = false
+    @State private var deleting = false
+    @State private var deleteError: String?
 
     var body: some View {
         NavigationStack {
@@ -276,6 +291,23 @@ struct ProfileView: View {
                     if app.currentMember?.isAdmin == true {
                         BibleRecapAdminPanel()
                     }
+
+                    // Required by App Review: the privacy policy and account deletion
+                    // must be reachable inside the app.
+                    VStack(spacing: 14) {
+                        Link(destination: URL(string: "https://justiceleagueok.com/privacy")!) {
+                            Text("Privacy Policy")
+                                .font(Theme.label(15, weight: .semibold))
+                                .foregroundStyle(Theme.cyan)
+                        }
+                        Button(role: .destructive) { confirmDelete = true } label: {
+                            Text("Delete Account")
+                                .font(Theme.label(15, weight: .semibold))
+                                .foregroundStyle(Theme.red)
+                        }
+                        .disabled(deleting)
+                    }
+                    .padding(.top, 8)
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 20)
@@ -293,11 +325,37 @@ struct ProfileView: View {
                 }
             }
             .sheet(isPresented: $showEdit) { EditProfileView().flyUpSheet() }
+            .alert("Delete Account?", isPresented: $confirmDelete) {
+                Button("Delete", role: .destructive) { Task { await deleteAccount() } }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This permanently deletes your account and removes you from the group, including your messages, picks, RSVPs and reading progress. It can't be undone. An admin can add you back later.")
+            }
+            .alert("Couldn't Delete Account", isPresented: Binding(get: { deleteError != nil },
+                                                                   set: { if !$0 { deleteError = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(deleteError ?? "")
+            }
             .navigationBarTitleDisplayMode(.inline)
             // Swipe down to dismiss (no Done button), matching the app's other modals.
             // Re-fetch so the profile reflects the latest data (e.g. an avatar
             // assigned outside this session) instead of the cached login snapshot.
             .task { await app.refreshMember() }
+        }
+    }
+}
+
+extension ProfileView {
+    fileprivate func deleteAccount() async {
+        deleting = true
+        defer { deleting = false }
+        do {
+            try await app.deleteAccount()
+        } catch AppState.DeleteAccountError.lastAdmin {
+            deleteError = "You're the group's only admin. Make another member an admin in Special Forces first."
+        } catch {
+            deleteError = "Something went wrong. Check your connection and try again."
         }
     }
 }
@@ -318,6 +376,13 @@ struct ProfileAvatarButton: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Your profile")
         .sheet(isPresented: $show) { ProfileView().flyUpSheet() }
+        #if DEBUG
+        .task {
+            if ProcessInfo.processInfo.environment["OPEN_PROFILE"] != nil {
+                try? await Task.sleep(for: .seconds(2)); show = true
+            }
+        }
+        #endif
     }
 }
 
@@ -416,4 +481,26 @@ struct RoleTag: View {
             .background(Theme.cyan)
             .clipShape(Capsule())
     }
+}
+
+// Height of the floating JoeTabBar, passed down to every tab. A safe area inset on
+// the TabView (or on a tab's root) does not pass into a NavigationStack on iOS 27,
+// so each tab reserves the room inside its stack with `.reservesJoeTabBar()`.
+extension EnvironmentValues {
+    @Entry var joeBarHeight: CGFloat = 0
+}
+
+private struct JoeBarInset: ViewModifier {
+    @Environment(\.joeBarHeight) private var height
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear.frame(height: height).allowsHitTesting(false)
+        }
+    }
+}
+
+extension View {
+    /// Keeps scroll content and bottom-pinned controls (like the Comms text box)
+    /// above the floating tab bar. Apply to a tab's root, inside its NavigationStack.
+    func reservesJoeTabBar() -> some View { modifier(JoeBarInset()) }
 }
