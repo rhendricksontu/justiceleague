@@ -8,6 +8,7 @@ struct MainTabView: View {
     // An event id tapped from a Comms card, to open directly in the Ops tab.
     @State private var pendingOpsEvent: UUID?
     @State private var pendingRecipe: UUID?
+    @State private var pendingSignup: UUID?
     @ObservedObject private var pushRouter = PushRouter.shared
 
     @StateObject private var keyboard = KeyboardWatcher()
@@ -17,7 +18,7 @@ struct MainTabView: View {
 
     // Tab order for the custom bar. Tags are unchanged from the old system tab bar so
     // badge/read logic, push routes and START_TAB keep working.
-    // Tag 8 is The Hearth's Kitchen tab.
+    // Tags 8 (Recipes) and 9 (Sign-Ups) are Better Half only.
     private var tabItems: [AppTabItem] {
         #if JUSTICE_LEAGUE
         [
@@ -34,6 +35,7 @@ struct MainTabView: View {
             AppTabItem(tag: 2, title: "Prayer", icon: "asset:PrayingHands"),
             AppTabItem(tag: 4, title: "Chat", icon: "bubble.left.and.bubble.right.fill", badge: app.chatUnread),
             AppTabItem(tag: 5, title: "Calendar", icon: "calendar", badge: app.eventsUnread),
+            AppTabItem(tag: 9, title: "Sign-Ups", icon: "list.clipboard.fill"),
             AppTabItem(tag: 8, title: "Recipes", icon: "book.closed.fill"),
         ]
         #endif
@@ -41,16 +43,17 @@ struct MainTabView: View {
 
     // A system TabView with more than 5 tabs moves the extras into a "More"
     // navigation stack (with its own back button) even when the bar is hidden. So
-    // the last two tabs (MWR, Ops) share one outer slot and live in a small inner
+    // the last two tabs (MWR and Ops; Sign-Ups and Recipes) share one outer slot and live in a small inner
     // TabView. Neither TabView exceeds 5, every tab keeps its normal appear/disappear
     // behavior and state, and AppTabBar drives both through `selection`.
     private static let groupSlot = 99
     #if JUSTICE_LEAGUE
     private static let innerTabs: Set<Int> = [6, 5]
-    #else
-    private static let innerTabs: Set<Int> = []   // five tabs fit without grouping
-    #endif
     @State private var lastInnerTab = 6
+    #else
+    private static let innerTabs: Set<Int> = [9, 8]
+    @State private var lastInnerTab = 9
+    #endif
 
     private var outerSelection: Binding<Int> {
         Binding(
@@ -72,7 +75,8 @@ struct MainTabView: View {
             ChatView(onOpenIntel: { selection = 0 },
                      onOpenOps: { eventId in selection = 5; pendingOpsEvent = eventId },
                      onOpenSports: { selection = 6 },   // Intel/MWR cards only occur in Justice League
-                     onOpenRecipe: { recipeId in selection = 8; pendingRecipe = recipeId })   // The Hearth only
+                     onOpenRecipe: { recipeId in selection = 8; pendingRecipe = recipeId },   // Better Half only
+                     onOpenSignup: { sheetId in selection = 9; pendingSignup = sheetId })
                 .tag(4)
                 .environment(\.tabBarHeight, barInset)
                 .toolbar(.hidden, for: .tabBar)
@@ -112,10 +116,19 @@ struct MainTabView: View {
                 .environment(\.tabBarHeight, barInset)
                 .toolbar(.hidden, for: .tabBar)
 
-            KitchenView(openRecipe: $pendingRecipe)
-                .tag(8)
-                .environment(\.tabBarHeight, barInset)
-                .toolbar(.hidden, for: .tabBar)
+            TabView(selection: innerSelection) {
+                SignupsView(openSheet: $pendingSignup)
+                    .tag(9)
+                    .environment(\.tabBarHeight, barInset)
+                    .toolbar(.hidden, for: .tabBar)
+
+                KitchenView(openRecipe: $pendingRecipe)
+                    .tag(8)
+                    .environment(\.tabBarHeight, barInset)
+                    .toolbar(.hidden, for: .tabBar)
+            }
+            .tag(Self.groupSlot)
+            .toolbar(.hidden, for: .tabBar)
             #endif
         }
         .onChange(of: selection) { _, tab in
@@ -165,10 +178,6 @@ struct MainTabView: View {
             guard phase == .active else { return }
             Task { await app.onForeground(); await app.refreshBadges(); await markRead(for: selection) }
         }
-        #if !JUSTICE_LEAGUE
-        // The Hearth: nothing opens until today's prayer request is shared.
-        .modifier(PrayerGateModifier(recheck: selection))
-        #endif
         #if DEBUG
         .onAppear {
             if let t = ProcessInfo.processInfo.environment["START_TAB"], let i = Int(t) { selection = i }
@@ -194,6 +203,7 @@ struct MainTabView: View {
         case "intel":    selection = 0
         #else
         case "kitchen":  selection = 8
+        case "signups":  selection = 9
         #endif
         case "ops":      selection = 5
         case "comms":    selection = 4

@@ -189,7 +189,7 @@ struct MemoView: View {
             }
         }
         #if !JUSTICE_LEAGUE
-        // The Hearth has no trivia, so today's request is shared right from the board.
+        // Better Half has no trivia, so today's request is shared right from the board.
         // (Justice League memos are filed through the trivia gate instead.)
         if model.myMemo(meId) == nil, model.isToday, app.currentMember != nil {
             Button { composing = true } label: {

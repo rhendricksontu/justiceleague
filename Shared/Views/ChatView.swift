@@ -909,6 +909,7 @@ struct ChatView: View {
     var onOpenOps: (UUID?) -> Void = { _ in }
     var onOpenSports: () -> Void = {}
     var onOpenRecipe: (UUID?) -> Void = { _ in }
+    var onOpenSignup: (UUID?) -> Void = { _ in }
     @Environment(AppState.self) private var app
     @Environment(\.scenePhase) private var scenePhase
     @State private var model = ChatModel()
@@ -1124,6 +1125,7 @@ struct ChatView: View {
                                        onOpenOps: onOpenOps,
                                        onOpenSports: onOpenSports,
                                        onOpenRecipe: onOpenRecipe,
+                                       onOpenSignup: onOpenSignup,
                                        onRetry: { model.retry(msg.id) },
                                        uploadProgress: model.uploadProgress[msg.id])
                             .id(msg.id)
@@ -1683,6 +1685,7 @@ struct MessageRow: View {
     var onOpenOps: (UUID?) -> Void = { _ in }
     var onOpenSports: () -> Void = {}
     var onOpenRecipe: (UUID?) -> Void = { _ in }
+    var onOpenSignup: (UUID?) -> Void = { _ in }
     var onRetry: () -> Void = {}
     var uploadProgress: Double? = nil
 
@@ -1738,6 +1741,7 @@ struct MessageRow: View {
                     case "pickem_new", "pickem_missing": onOpenSports()
                     case "event_created", "event_updated": onOpenOps(message.meta?.eventId)
                     case "recipe_new": onOpenRecipe(message.meta?.recipeId)
+                    case "signup_new": onOpenSignup(message.meta?.signupId)
                     default: break   // cancelled / answered / revealed aren't navigable
                     }
                 }
@@ -1843,6 +1847,28 @@ struct MessageRow: View {
                     Spacer(minLength: 0)
                 }
                 Text("Tap to view in the Recipe Book.").font(Theme.label(12)).foregroundStyle(Theme.textDim)
+            case "signup_new":
+                let kind = message.meta?.signupKind.flatMap(SignupKind.init(rawValue:)) ?? .other
+                HStack {
+                    triviaHeader("list.clipboard.fill", "NEW SIGN-UP")
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.accent)
+                }
+                HStack(alignment: .center, spacing: 12) {
+                    SignupKindTile(kind: kind, size: 60)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(message.meta?.title ?? message.text)
+                            .font(Theme.label(16, weight: .semibold)).foregroundStyle(.black)
+                        Text([kind.title, message.meta?.eventDate.flatMap(SignupDate.parse).map(SignupDate.long)]
+                                .compactMap { $0 }.joined(separator: ", "))
+                            .font(Theme.label(13, weight: .semibold)).foregroundStyle(Theme.highlight)
+                        if let n = message.meta?.name {
+                            Text("from \(n)").font(Theme.label(13)).foregroundStyle(Theme.textDim)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                Text("Tap to sign up.").font(Theme.label(12)).foregroundStyle(Theme.textDim)
             #endif
             case "event_cancelled":
                 HStack(spacing: 8) {

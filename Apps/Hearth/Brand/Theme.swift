@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The Hearth: soft and earthy. Rose-linen background, plum-mauve throughout and cherry
+// Better Half: soft and earthy. Rose-linen background, plum-mauve throughout and cherry
 // red for warnings, errors and anything missed, with an elegant serif display face.
 enum Theme {
     static let background   = Color(hex: 0xF4EEEC) // rose linen
@@ -75,15 +75,15 @@ struct StencilTitle: View {
 // The brand lockup used on login / splash / profile.
 struct AppWordmark: View {
     var size: CGFloat = 40
-    var tagline: String = "KEEPERS OF THE HOME"
+    var tagline: String = "THE CHAOS COORDINATORS"
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: size * 0.22) {
-                Image(systemName: "flame.fill")
-                    .font(.system(size: size * 0.8))
-                    .foregroundStyle(LinearGradient(colors: [Theme.gold, Theme.action],
-                                                    startPoint: .top, endPoint: .bottom))
-                Text("The Hearth")
+                Text("½")   // the app icon's mark: the "better half"
+                    .font(.system(size: size * 1.25, weight: .regular, design: .serif))
+                    .foregroundStyle(Theme.action)
+                    .accessibilityHidden(true)
+                Text("Better Half")
                     .font(.system(size: size, weight: .bold, design: .serif))
                     .foregroundStyle(Theme.ink)
             }

@@ -14,7 +14,7 @@ struct AvatarOption: Identifiable, Hashable {
 
 extension Avatars {
     // A member's avatar value is either an id from `all` or "photo:<storage path>"
-    // for an uploaded profile photo (The Hearth).
+    // for an uploaded profile photo (Better Half).
     static let photoPrefix = "photo:"
 
     static func find(_ id: String?) -> AvatarOption? {
@@ -237,7 +237,7 @@ final class ProfilePhotoCache {
     }
 }
 
-// Edit Profile row for choosing a real profile photo (The Hearth). The photo is
+// Edit Profile row for choosing a real profile photo (Better Half). The photo is
 // center-cropped to a square, scaled down and uploaded as a JPEG.
 @MainActor
 struct ProfilePhotoPickerRow: View {

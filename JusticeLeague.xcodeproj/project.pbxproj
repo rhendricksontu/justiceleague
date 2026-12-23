@@ -28,6 +28,7 @@
 		468EA5AABE4348C89D344C18 /* BibleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07D2593F47BB0C247D1867D2 /* BibleView.swift */; };
 		46C95E841FC90C03374976B8 /* Copy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A905419F25A09A9C575A118C /* Copy.swift */; };
 		4888BFB92A23643489A8E5CB /* JusticeLeagueApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3214F76088CC4B6552FC9209 /* JusticeLeagueApp.swift */; };
+		488A681A151B04803B35EB75 /* SignupService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 565474215FD273DC5CBDF7B1 /* SignupService.swift */; };
 		48E60544FAF31C365BF49AFD /* AppTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D9729050BA59C2ADB05C14D /* AppTabBar.swift */; };
 		4AE0D6C2CC130F207CE7F212 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F64B7BFA01007E0B7DE0E5B4 /* LoginView.swift */; };
 		4AF6411BBE7ABE0360EF7714 /* GroupService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 372615ACAA1E7DC560377618 /* GroupService.swift */; };
@@ -42,6 +43,7 @@
 		66EF0F5D749AAF8B76FEE3C6 /* GroupService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 372615ACAA1E7DC560377618 /* GroupService.swift */; };
 		67B6E2BF8B4F8E747EABF2EE /* RecapAudioPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 913FADB4CA015C8ADE49FC8D /* RecapAudioPlayer.swift */; };
 		6C0215FF9990C4164648D093 /* PushManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40770DEDE351E0BC73B9FB21 /* PushManager.swift */; };
+		6F41A3471211F5430254E16B /* SignupsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 072C0093811BB9404E928C3D /* SignupsView.swift */; };
 		73D56F6222C426797893F88F /* KeyboardGrabber.swift in Sources */ = {isa = PBXBuildFile; fileRef = 155F2EA6D90216C1C7FEC588 /* KeyboardGrabber.swift */; };
 		752AD8B41FEA70D929E3F79B /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04F8A6C174FEE036F14F6474 /* Models.swift */; };
 		752DF7709D7DF6AC4157D257 /* Styles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 867803F6C980DFB5A1B5EE7B /* Styles.swift */; };
@@ -89,7 +91,6 @@
 		E17393C192D541A38FE1013A /* CursorStableTextEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70B4207A59E1E63DABD309AC /* CursorStableTextEditor.swift */; };
 		E8A036365D72D727E6C4C955 /* AppTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D9729050BA59C2ADB05C14D /* AppTabBar.swift */; };
 		EB70ED5593415AA1DBE35904 /* MemoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9201B3C0BDE2481950115193 /* MemoView.swift */; };
-		EB8CC09904A71E846718B4F6 /* PrayerGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61DB2D4ECA26424B556B1BB0 /* PrayerGate.swift */; };
 		F2EC0112D2B058B8D5FE4737 /* JusticeLeagueApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3214F76088CC4B6552FC9209 /* JusticeLeagueApp.swift */; };
 		F3EA637E8AB73F52FD6A63F2 /* RecipeService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EFB09AB1CD993042DB54855 /* RecipeService.swift */; };
 		F554A23E0E379FF18DD7A3EC /* PickemView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E76C77EAC7231431AA26E6B4 /* PickemView.swift */; };
@@ -102,6 +103,7 @@
 		040DDCFE16AA67701197DE8B /* AdminView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminView.swift; sourceTree = "<group>"; };
 		046C177421B9A84B5C65FA04 /* AvatarSet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarSet.swift; sourceTree = "<group>"; };
 		04F8A6C174FEE036F14F6474 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		072C0093811BB9404E928C3D /* SignupsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignupsView.swift; sourceTree = "<group>"; };
 		07D2593F47BB0C247D1867D2 /* BibleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BibleView.swift; sourceTree = "<group>"; };
 		08B0C1821CD68309F1C10185 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
 		155F2EA6D90216C1C7FEC588 /* KeyboardGrabber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardGrabber.swift; sourceTree = "<group>"; };
@@ -123,7 +125,7 @@
 		53CE5354237339C3BCF19175 /* Copy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Copy.swift; sourceTree = "<group>"; };
 		55AE6FB00615186AD8150D1B /* PickemService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PickemService.swift; sourceTree = "<group>"; };
 		55FC9A3AA4896FFB6BFD5794 /* Hearth.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Hearth.entitlements; sourceTree = "<group>"; };
-		61DB2D4ECA26424B556B1BB0 /* PrayerGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrayerGate.swift; sourceTree = "<group>"; };
+		565474215FD273DC5CBDF7B1 /* SignupService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignupService.swift; sourceTree = "<group>"; };
 		622EE946C9355834EEB3C2AF /* TodayModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayModel.swift; sourceTree = "<group>"; };
 		68DF1C8536401AEF23352768 /* MemoService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoService.swift; sourceTree = "<group>"; };
 		6904C0FD28DD65A6E4565F4D /* Hearth.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Hearth.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -351,8 +353,9 @@
 			isa = PBXGroup;
 			children = (
 				F58FBB013874B54B0F20AAA7 /* KitchenView.swift */,
-				61DB2D4ECA26424B556B1BB0 /* PrayerGate.swift */,
 				1EFB09AB1CD993042DB54855 /* RecipeService.swift */,
+				565474215FD273DC5CBDF7B1 /* SignupService.swift */,
+				072C0093811BB9404E928C3D /* SignupsView.swift */,
 			);
 			path = Features;
 			sourceTree = "<group>";
@@ -526,12 +529,13 @@
 				44878BDA1EC1A35ABC4B2EC2 /* MemoService.swift in Sources */,
 				EB70ED5593415AA1DBE35904 /* MemoView.swift in Sources */,
 				752AD8B41FEA70D929E3F79B /* Models.swift in Sources */,
-				EB8CC09904A71E846718B4F6 /* PrayerGate.swift in Sources */,
 				76E7484E33B3058C67F96A79 /* PushManager.swift in Sources */,
 				A8757AD02701BE5F179F4D51 /* RecapAudioPlayer.swift in Sources */,
 				23EBE699A3AF6F2F73792D5B /* RecapPlayerView.swift in Sources */,
 				8CA06AA355FE06A589A88810 /* RecapVideoView.swift in Sources */,
 				F3EA637E8AB73F52FD6A63F2 /* RecipeService.swift in Sources */,
+				488A681A151B04803B35EB75 /* SignupService.swift in Sources */,
+				6F41A3471211F5430254E16B /* SignupsView.swift in Sources */,
 				A635C18DBFD3B26C74EA0549 /* Styles.swift in Sources */,
 				D7D640035F2B72598FEEF1FD /* SupabaseManager.swift in Sources */,
 				45B72AB94E5F8A507BFD1E57 /* Theme.swift in Sources */,

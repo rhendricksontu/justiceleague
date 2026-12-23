@@ -474,7 +474,7 @@ enum GroupService {
                          params: DeviceTokenParam(p_token: token, p_platform: platform)).execute()
     }
 
-    // MARK: Profile photos (The Hearth)
+    // MARK: Profile photos (Better Half)
 
     static let profilePhotoBucket = "profile-photos"
 

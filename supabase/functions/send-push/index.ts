@@ -84,6 +84,8 @@ Deno.serve(async (req) => {
   let bibleDay = "";
   let biblePassages = "";
   let bibleDate = "";   // "2027-01-01"
+  let pushTitle = "";   // Better Half sign-ups: text written by the database trigger
+  let pushBody = "";
   try {
     const body = await req.json();
     messageId = String(body?.message_id ?? "");
@@ -101,12 +103,14 @@ Deno.serve(async (req) => {
     bibleDay = String(body?.bible_day ?? "");
     biblePassages = String(body?.passages ?? "");
     bibleDate = String(body?.reading_date ?? "");
+    pushTitle = String(body?.push_title ?? "");
+    pushBody = String(body?.push_body ?? "");
   } catch {
     return new Response("bad_request", { status: 400 });
   }
   const isBible = kind === "bible_morning" || kind === "bible_nudge";
   if (!messageId && !eventId && !questionId && !responseId && !championMonth && !recipeId &&
-      kind !== "deleted" && kind !== "pickem_slate" && !isBible) {
+      kind !== "deleted" && kind !== "pickem_slate" && !isBible && kind !== "signup") {
     return new Response("no_id", { status: 400 });
   }
 
@@ -222,8 +226,18 @@ Deno.serve(async (req) => {
     onlyMembers = payloadOnlyMembers ?? [];
     threadId = "league-bible";
     tapRoute = "bible";
+  } else if (kind === "signup") {
+    // Better Half: a new sign-up sheet (to everyone but the organizer), or someone
+    // signing up for / dropping out of a spot (to the organizer only).
+    if (!pushTitle) return new Response("no_title", { status: 400 });
+    title = pushTitle;
+    preview = pushBody;
+    onlyMembers = payloadOnlyMembers;
+    excludeMember = payloadExclude || null;
+    threadId = "hearth-signups";
+    tapRoute = "signups";
   } else if (recipeId) {
-    // The Hearth: a member shared a recipe (the Front Porch card is posted by the trigger).
+    // Better Half: a member shared a recipe (the Front Porch card is posted by the trigger).
     const { data: r } = await admin
       .from("recipes")
       .select("id, title, member_id, members!recipes_member_id_fkey(display_name)")

@@ -38,7 +38,7 @@ struct AppTabBar: View {
     }
 
     // An SF Symbol name, or "asset:Name" for a custom template image in the app's
-    // asset catalog (e.g. The Hearth's praying hands).
+    // asset catalog (e.g. Better Half's praying hands).
     @ViewBuilder private func tabIcon(_ icon: String) -> some View {
         if icon.hasPrefix("asset:") {
             Image(String(icon.dropFirst(6))).renderingMode(.template)

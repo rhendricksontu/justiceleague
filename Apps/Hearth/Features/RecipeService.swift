@@ -95,6 +95,12 @@ enum RecipeService {
             .execute().value
     }
 
+    static func recipe(_ id: UUID) async throws -> Recipe? {
+        let rows: [Recipe] = try await db.from("recipes").select(select)
+            .eq("id", value: id).limit(1).execute().value
+        return rows.first
+    }
+
     struct Row: Encodable {
         let member_id: UUID
         let title: String

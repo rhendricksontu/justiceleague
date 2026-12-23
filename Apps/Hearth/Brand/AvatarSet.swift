@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The Hearth's avatar set. Empty until artwork is chosen; members show the
+// Better Half's avatar set. Empty until artwork is chosen; members show the
 // neutral person glyph in the meantime.
 enum Avatars {
     static let all: [AvatarOption] = []

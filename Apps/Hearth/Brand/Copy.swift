@@ -2,7 +2,7 @@
 // instead of hard-coding one group's voice.
 enum Copy {
     static let loginTitle = "WELCOME HOME"
-    static let profileTagline = "MATRIARCH"
+    static let profileTagline = "CHAOS COORDINATOR"
     static let rosterTitle = "The Circle"
     static let newMemberTitle = "New Member"
     static let editMemberTitle = "Edit Member"

@@ -75,13 +75,18 @@ struct KitchenView: View {
                 }
             }
             #endif
-            .task(id: openRecipe) {
-                guard let id = openRecipe else { return }
-                if !model.recipes.contains(where: { $0.id == id }) { await model.load() }
-                // Let a tab switch (Front Porch card tap) settle before presenting.
-                try? await Task.sleep(for: .milliseconds(350))
-                if let r = model.recipes.first(where: { $0.id == id }) { opened = r }
+            // Fetch just that recipe (with a couple of retries, since this can fire
+            // while the tab is still appearing and the book is mid-load).
+            .onChange(of: openRecipe, initial: true) { _, id in
+                guard let id else { return }
                 openRecipe = nil
+                Task {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    for _ in 0..<3 {
+                        if let r = try? await RecipeService.recipe(id) { opened = r; break }
+                        try? await Task.sleep(for: .seconds(1))
+                    }
+                }
             }
             .sheet(item: $opened) { r in
                 NavigationStack {

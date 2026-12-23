@@ -1,6 +1,6 @@
 import Foundation
 
-// Supabase project connection for The Hearth. This is a separate project from
+// Supabase project connection for Better Half. This is a separate project from
 // Justice League's, so the two groups' data never mix. The publishable key is a
 // public client key (access is governed by Row Level Security); the secret /
 // service_role key is never placed here.
