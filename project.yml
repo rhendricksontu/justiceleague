@@ -82,7 +82,7 @@ targets:
       properties:
         CFBundleDisplayName: Better Half
         CFBundleShortVersionString: "1.0"
-        CFBundleVersion: "2"
+        CFBundleVersion: "1"
         UILaunchScreen:
           UIColorName: LaunchBackground
         NSCameraUsageDescription: Take photos to share with the group.
@@ -99,7 +99,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.justiceleagueok.hearth
+        PRODUCT_BUNDLE_IDENTIFIER: com.justiceleagueok.betterhalf
         PRODUCT_NAME: Hearth
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) HEARTH
         DEVELOPMENT_TEAM: GGNKVT76DF

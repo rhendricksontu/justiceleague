@@ -2,25 +2,29 @@ import Foundation
 import Supabase
 
 enum SignupKind: String, CaseIterable, Identifiable, Codable {
-    case mealTrain = "meal_train", event, other
+    case mealTrain = "meal_train", shifts, event
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .mealTrain: "Meal Train"
+        case .shifts:    "Time Slots"
         case .event:     "Event"
-        case .other:     "Sign-Up"
         }
     }
 
     // The choice in the editor's kind picker.
-    var pickerTitle: String { self == .other ? "Other" : title }
+    var pickerTitle: String { self == .mealTrain ? "Meals" : title }
+
+    // Meal trains and time slots repeat their spots across one or more days;
+    // an event happens once and its spots are items or jobs.
+    var usesDays: Bool { self != .event }
 
     var icon: String {
         switch self {
         case .mealTrain: "takeoutbag.and.cup.and.straw.fill"
+        case .shifts:    "clock.fill"
         case .event:     "party.popper.fill"
-        case .other:     "list.clipboard.fill"
         }
     }
 }
@@ -56,11 +60,16 @@ struct SignupSlot: Codable, Identifiable, Hashable {
     let sheetId: UUID
     var label: String
     var slotDate: String?      // "2027-01-05"
+    var startTime: String?     // "17:00:00"
+    var endTime: String?
     var capacity: Int
     var position: Int
     var claims: [SignupClaim]
 
     var date: Date? { slotDate.flatMap(SignupDate.parse) }
+    var dayKey: String? { slotDate.map { String($0.prefix(10)) } }
+    var timeLine: String? { SignupTime.range(startTime, endTime) }
+    var startMinutes: Int { startTime.flatMap(SignupTime.minutes) ?? -1 }
     var orderedClaims: [SignupClaim] { claims.sorted { ($0.createdAt ?? .distantPast) < ($1.createdAt ?? .distantPast) } }
     var openSpots: Int { max(0, capacity - claims.count) }
     var isFull: Bool { openSpots == 0 }
@@ -70,6 +79,8 @@ struct SignupSlot: Codable, Identifiable, Hashable {
         case id, label, capacity, position, claims
         case sheetId = "sheet_id"
         case slotDate = "slot_date"
+        case startTime = "start_time"
+        case endTime = "end_time"
     }
 }
 
@@ -81,13 +92,34 @@ struct SignupSheet: Codable, Identifiable, Hashable {
     var details: String?
     var location: String?
     var eventDate: String?     // "2027-01-05"
+    var eventTime: String?     // "12:00:00"
+    var eventEndTime: String?
+    var eventId: UUID?         // linked calendar event, if any
+    var calendarEvent: LinkedEvent?
     var createdAt: Date?
     var member: SignupMember?
     var slots: [SignupSlot]
 
     var name: String { member?.displayName ?? Copy.memberFallbackName }
     var avatar: String? { member?.avatar }
-    var orderedSlots: [SignupSlot] { slots.sorted { $0.position < $1.position } }
+    var orderedSlots: [SignupSlot] {
+        slots.sorted { ($0.dayKey ?? "", $0.startMinutes, $0.position) < ($1.dayKey ?? "", $1.startMinutes, $1.position) }
+    }
+
+    // Spots grouped by day (one group with no date for an event's items).
+    struct DaySection: Identifiable { let id: String; let date: Date?; let slots: [SignupSlot] }
+    var daySections: [DaySection] {
+        var out: [DaySection] = []
+        for slot in orderedSlots {
+            let key = slot.dayKey ?? ""
+            if let last = out.last, last.id == key {
+                out[out.count - 1] = DaySection(id: key, date: last.date, slots: last.slots + [slot])
+            } else {
+                out.append(DaySection(id: key, date: slot.date, slots: [slot]))
+            }
+        }
+        return out
+    }
     var totalSpots: Int { slots.reduce(0) { $0 + $1.capacity } }
     var filledSpots: Int { slots.reduce(0) { $0 + min($1.capacity, $1.claims.count) } }
     func isSignedUp(_ member: UUID?) -> Bool { slots.contains { $0.claim(by: member) != nil } }
@@ -103,8 +135,18 @@ struct SignupSheet: Codable, Identifiable, Hashable {
         return last < SignupDate.startOfToday
     }
 
-    // "Sat, Jan 9", "Jan 5 to Jan 18", or nil when the sheet has no dates.
+    // "Fri, Jan 1 at 12:00 PM", "Jan 5 to Jan 18", or nil when the sheet has no dates.
     var dateLine: String? {
+        if kind == .event {
+            let day = eventDate.flatMap(SignupDate.parse).map(SignupDate.long)
+            let time = SignupTime.range(eventTime, eventEndTime)
+            switch (day, time) {
+            case let (d?, t?): return "\(d) at \(t)"
+            case let (d?, nil): return d
+            case let (nil, t?): return t
+            default: return nil
+            }
+        }
         let d = dates
         guard let first = d.first, let last = d.last else { return nil }
         if Calendar.current.isDate(first, inSameDayAs: last) { return SignupDate.long(first) }
@@ -115,7 +157,19 @@ struct SignupSheet: Codable, Identifiable, Hashable {
         case id, kind, title, details, location, member, slots
         case memberId = "member_id"
         case eventDate = "event_date"
+        case eventTime = "event_time"
+        case eventEndTime = "event_end_time"
+        case eventId = "event_id"
+        case calendarEvent = "calendar_event"
         case createdAt = "created_at"
+    }
+
+    // The calendar event a sheet is linked to (just enough to show and open it).
+    struct LinkedEvent: Codable, Hashable {
+        let id: UUID
+        let title: String
+        let startsAt: Date
+        enum CodingKeys: String, CodingKey { case id, title, startsAt = "starts_at" }
     }
 }
 
@@ -144,19 +198,59 @@ enum SignupDate {
     static var startOfToday: Date { Calendar.current.startOfDay(for: Date()) }
 }
 
+// Times of day are stored as "HH:mm:ss" (no date or time zone).
+enum SignupTime {
+    static func minutes(_ s: String) -> Int? {
+        let p = s.split(separator: ":").compactMap { Int($0) }
+        guard p.count >= 2 else { return nil }
+        return p[0] * 60 + p[1]
+    }
+    static func key(_ d: Date) -> String {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+        return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+    }
+    // A Date (today) at that time of day, for a time picker.
+    static func date(_ s: String?, default fallback: Int) -> Date {
+        let m = s.flatMap(minutes) ?? fallback
+        return Calendar.current.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: Date()) ?? Date()
+    }
+    private static func parts(_ m: Int) -> (String, String) {
+        let h = m / 60, mm = m % 60
+        let h12 = h % 12 == 0 ? 12 : h % 12
+        return (mm == 0 ? "\(h12):00" : String(format: "%d:%02d", h12, mm), h < 12 ? "AM" : "PM")
+    }
+    static func format(_ m: Int) -> String { let (t, ap) = parts(m); return "\(t) \(ap)" }
+    // "5:00 to 6:00 PM", "11:00 AM to 1:00 PM", "9:30 AM", or nil.
+    static func range(_ start: String?, _ end: String?) -> String? {
+        guard let s = start.flatMap(minutes) else { return nil }
+        guard let e = end.flatMap(minutes), e != s else { return format(s) }
+        let (st, sap) = parts(s), (et, eap) = parts(e)
+        return sap == eap ? "\(st) to \(et) \(eap)" : "\(st) \(sap) to \(et) \(eap)"
+    }
+}
+
 enum SignupService {
     private static var db: SupabaseClient { SupabaseManager.client }
 
     private static let member = "member:members!%@_member_id_fkey(display_name, avatar)"
-    static let select = "id, member_id, kind, title, details, location, event_date, created_at, "
+    static let select = "id, member_id, kind, title, details, location, event_date, event_time, event_end_time, event_id, created_at, "
+        + "calendar_event:events(id, title, starts_at), "
         + String(format: member, "signup_sheets") + ", "
-        + "slots:signup_slots(id, sheet_id, label, slot_date, capacity, position, "
+        + "slots:signup_slots(id, sheet_id, label, slot_date, start_time, end_time, capacity, position, "
         + "claims:signup_claims(id, slot_id, member_id, note, created_at, "
         + String(format: member, "signup_claims") + "))"
 
     static func all() async throws -> [SignupSheet] {
         try await db.from("signup_sheets").select(select)
             .order("created_at", ascending: false)
+            .execute().value
+    }
+
+    // Sheets linked to a calendar event.
+    static func sheets(forEvent event: UUID) async throws -> [SignupSheet] {
+        try await db.from("signup_sheets").select(select)
+            .eq("event_id", value: event)
+            .order("created_at", ascending: true)
             .execute().value
     }
 
@@ -170,6 +264,8 @@ enum SignupService {
         let id: UUID?
         let label: String
         let slot_date: String?
+        let start_time: String?
+        let end_time: String?
         let capacity: Int
     }
 
@@ -180,15 +276,39 @@ enum SignupService {
         let p_details: String?
         let p_location: String?
         let p_event_date: String?
+        let p_event_time: String?
+        let p_event_end_time: String?
+        let p_event_id: UUID?
         let p_slots: [SlotInput]
+
+        // Send nulls explicitly: PostgREST picks the function by argument names.
+        enum CodingKeys: String, CodingKey {
+            case p_id, p_kind, p_title, p_details, p_location, p_event_date, p_event_time,
+                 p_event_end_time, p_event_id, p_slots
+        }
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(p_id, forKey: .p_id)
+            try c.encode(p_kind, forKey: .p_kind)
+            try c.encode(p_title, forKey: .p_title)
+            try c.encode(p_details, forKey: .p_details)
+            try c.encode(p_location, forKey: .p_location)
+            try c.encode(p_event_date, forKey: .p_event_date)
+            try c.encode(p_event_time, forKey: .p_event_time)
+            try c.encode(p_event_end_time, forKey: .p_event_end_time)
+            try c.encode(p_event_id, forKey: .p_event_id)
+            try c.encode(p_slots, forKey: .p_slots)
+        }
     }
 
     @discardableResult
     static func save(id: UUID?, kind: SignupKind, title: String, details: String?, location: String?,
-                     eventDate: String?, slots: [SlotInput]) async throws -> UUID {
+                     eventDate: String?, eventTime: String?, eventEndTime: String?, eventId: UUID?,
+                     slots: [SlotInput]) async throws -> UUID {
         try await db.rpc("save_signup_sheet", params: SaveParams(
             p_id: id, p_kind: kind.rawValue, p_title: title, p_details: details,
-            p_location: location, p_event_date: eventDate, p_slots: slots)).execute().value
+            p_location: location, p_event_date: eventDate, p_event_time: eventTime,
+            p_event_end_time: eventEndTime, p_event_id: eventId, p_slots: slots)).execute().value
     }
 
     static func delete(_ sheet: SignupSheet) async throws {

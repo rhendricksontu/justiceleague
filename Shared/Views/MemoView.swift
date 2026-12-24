@@ -193,7 +193,7 @@ struct MemoView: View {
         // (Justice League memos are filed through the trivia gate instead.)
         if model.myMemo(meId) == nil, model.isToday, app.currentMember != nil {
             Button { composing = true } label: {
-                Label("Share a Prayer Request", systemImage: "plus")
+                Text("Share Prayer Request")
             }
             .buttonStyle(ActionButtonStyle(tint: Theme.action, fg: Theme.onPrimary))
         }

@@ -2,12 +2,12 @@
 // instead of hard-coding one group's voice.
 enum Copy {
     static let loginTitle = "WELCOME HOME"
-    static let profileTagline = "CHAOS COORDINATOR"
+    static let profileTagline = ""   // unused: the Better Half lockup has no tagline
     static let rosterTitle = "The Circle"
     static let newMemberTitle = "New Member"
     static let editMemberTitle = "Edit Member"
     static let memberFallbackName = "Member"
-    static let chatTitle = "Front Porch"
+    static let chatTitle = "Better Halves"
     static let chatEmpty = "No messages yet. Say hello!"
     static let calendarTitle = "Calendar"
     static let calendarCardHint = "Tap to view in the Calendar."

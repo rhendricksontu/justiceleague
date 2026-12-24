@@ -117,7 +117,8 @@ struct MainTabView: View {
                 .toolbar(.hidden, for: .tabBar)
 
             TabView(selection: innerSelection) {
-                SignupsView(openSheet: $pendingSignup)
+                SignupsView(openSheet: $pendingSignup,
+                            onOpenEvent: { eventId in selection = 5; pendingOpsEvent = eventId })
                     .tag(9)
                     .environment(\.tabBarHeight, barInset)
                     .toolbar(.hidden, for: .tabBar)
@@ -414,6 +415,9 @@ extension ProfileView {
 struct ProfileAvatarButton: View {
     @Environment(AppState.self) private var app
     @State private var show = false
+    #if DEBUG
+    @MainActor private static var debugOpened = false
+    #endif
     var body: some View {
         // The glass chip is removed at the toolbar level (BareToolbarItem); a plain
         // button keeps the avatar sitting on the bar with a soft raised shadow.
@@ -426,8 +430,9 @@ struct ProfileAvatarButton: View {
         .accessibilityLabel("Your profile")
         .sheet(isPresented: $show) { ProfileView().flyUpSheet() }
         #if DEBUG
-        .task {
-            if ProcessInfo.processInfo.environment["OPEN_PROFILE"] != nil {
+        .task {   // Dev shortcut: OPEN_PROFILE opens the profile once per launch (not on every tab)
+            if ProcessInfo.processInfo.environment["OPEN_PROFILE"] != nil, !Self.debugOpened {
+                Self.debugOpened = true
                 try? await Task.sleep(for: .seconds(2)); show = true
             }
         }

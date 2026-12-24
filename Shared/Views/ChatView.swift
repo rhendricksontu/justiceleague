@@ -1848,7 +1848,7 @@ struct MessageRow: View {
                 }
                 Text("Tap to view in the Recipe Book.").font(Theme.label(12)).foregroundStyle(Theme.textDim)
             case "signup_new":
-                let kind = message.meta?.signupKind.flatMap(SignupKind.init(rawValue:)) ?? .other
+                let kind = message.meta?.signupKind.flatMap(SignupKind.init(rawValue:)) ?? .event
                 HStack {
                     triviaHeader("list.clipboard.fill", "NEW SIGN-UP")
                     Spacer()
@@ -1859,8 +1859,11 @@ struct MessageRow: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(message.meta?.title ?? message.text)
                             .font(Theme.label(16, weight: .semibold)).foregroundStyle(.black)
-                        Text([kind.title, message.meta?.eventDate.flatMap(SignupDate.parse).map(SignupDate.long)]
-                                .compactMap { $0 }.joined(separator: ", "))
+                        Text([kind.title,
+                              [message.meta?.eventDate.flatMap(SignupDate.parse).map(SignupDate.long),
+                               SignupTime.range(message.meta?.eventTime, nil)]
+                                .compactMap { $0 }.joined(separator: " at ")]
+                                .filter { !$0.isEmpty }.joined(separator: ", "))
                             .font(Theme.label(13, weight: .semibold)).foregroundStyle(Theme.highlight)
                         if let n = message.meta?.name {
                             Text("from \(n)").font(Theme.label(13)).foregroundStyle(Theme.textDim)

@@ -29,13 +29,13 @@ final class RecipeBookModel {
 // The Kitchen tab: a shared recipe book. Search by name, ingredient or who shared
 // it, and filter by category.
 struct KitchenView: View {
-    // A recipe id to open straight into its page (set when a Front Porch recipe
+    // A recipe id to open straight into its page (set when a Better Halves chat recipe
     // card is tapped); consumed once handled.
     @Binding var openRecipe: UUID?
     @Environment(AppState.self) private var app
     @State private var model = RecipeBookModel()
     @State private var adding = false
-    @State private var opened: Recipe?   // a recipe opened from a Front Porch card
+    @State private var opened: Recipe?   // a recipe opened from a Better Halves chat card
 
     var body: some View {
         NavigationStack {
@@ -221,7 +221,7 @@ private struct RecipeThumb: View {
     }
 }
 
-// The thumbnail on a Front Porch "New Recipe" card (built from the card's meta,
+// The thumbnail on a Better Halves chat "New Recipe" card (built from the card's meta,
 // so it doesn't need the full recipe).
 struct RecipeChatThumb: View {
     let photoPath: String?

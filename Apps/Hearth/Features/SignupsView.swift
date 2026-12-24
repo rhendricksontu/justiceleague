@@ -39,11 +39,12 @@ final class SignupsModel {
 // The Sign-Ups tab: meal trains, events and anything else where the group
 // coordinates who does what and who brings what.
 struct SignupsView: View {
-    // A sheet id to open (set when a Front Porch sign-up card is tapped); consumed once handled.
+    // A sheet id to open (set when a Better Halves chat sign-up card is tapped); consumed once handled.
     @Binding var openSheet: UUID?
+    var onOpenEvent: (UUID) -> Void = { _ in }
     @Environment(AppState.self) private var app
     @State private var model = SignupsModel()
-    @State private var adding = false
+    @State private var adding: SignupKind?      // the editor, opened for a new sheet of this kind
     @State private var opened: SignupSheet?
     @State private var showPast = false
 
@@ -62,12 +63,13 @@ struct SignupsView: View {
                 BareToolbarItem(.topBarLeading) { ProfileAvatarButton() }
                 ToolbarItem(placement: .principal) { StencilTitle("Sign-Ups", size: 20) }
                 BareToolbarItem(.topBarTrailing) {
-                    Button { adding = true } label: { BarIcon("plus") }
+                    Button { adding = .mealTrain } label: { BarIcon("plus") }
                         .accessibilityLabel("Post a sign-up")
                 }
             }
             .navigationDestination(for: SignupSheet.self) { s in
-                SignupDetailView(sheet: s) { Task { await model.load() } }
+                SignupDetailView(sheet: s, onChanged: { Task { await model.load() } },
+                                 onOpenEvent: onOpenEvent)
             }
             .task { await model.load() }
             #if DEBUG
@@ -75,7 +77,9 @@ struct SignupsView: View {
                 if let s = ProcessInfo.processInfo.environment["OPEN_SIGNUP"], let id = UUID(uuidString: s) {
                     openSheet = id
                 }
-                if ProcessInfo.processInfo.environment["NEW_SIGNUP"] != nil { adding = true }
+                if let k = ProcessInfo.processInfo.environment["NEW_SIGNUP"] {
+                    adding = SignupKind(rawValue: k) ?? .mealTrain
+                }
             }
             #endif
             // Fetch just that sheet (with a couple of retries, since this can fire
@@ -93,12 +97,13 @@ struct SignupsView: View {
             }
             .sheet(item: $opened) { s in
                 NavigationStack {
-                    SignupDetailView(sheet: s) { Task { await model.load() } }
+                    SignupDetailView(sheet: s, onChanged: { Task { await model.load() } },
+                                     onOpenEvent: { id in opened = nil; onOpenEvent(id) })
                 }
                 .flyUpSheet()
             }
-            .sheet(isPresented: $adding) {
-                SignupEditorSheet(sheet: nil) { Task { await model.load() } }
+            .sheet(item: $adding) { kind in
+                SignupEditorSheet(sheet: nil, initialKind: kind) { Task { await model.load() } }
                     .flyUpSheet()
             }
         }
@@ -149,7 +154,7 @@ struct SignupsView: View {
     }
 }
 
-private struct SignupCard: View {
+struct SignupCard: View {
     let sheet: SignupSheet
     let me: UUID?
     var body: some View {
@@ -159,7 +164,7 @@ private struct SignupCard: View {
                 Text(sheet.title).font(Theme.label(16, weight: .semibold)).foregroundStyle(Theme.ink)
                     .lineLimit(2).multilineTextAlignment(.leading)
                 Text([sheet.kind.title, sheet.dateLine].compactMap { $0 }.joined(separator: ", "))
-                    .font(Theme.label(13, weight: .semibold)).foregroundStyle(Theme.highlight).lineLimit(1)
+                    .font(Theme.label(13, weight: .semibold)).foregroundStyle(Theme.highlight).lineLimit(2)
                 HStack(spacing: 8) {
                     Text(spotsLine).font(Theme.label(13)).foregroundStyle(Theme.textDim).lineLimit(1)
                     if sheet.isSignedUp(me) {
@@ -204,6 +209,8 @@ struct SignupKindTile: View {
 struct SignupDetailView: View {
     @State var sheet: SignupSheet
     var onChanged: () -> Void
+    // Opens the linked calendar event; nil when already shown from that event.
+    var onOpenEvent: ((UUID) -> Void)? = nil
     @Environment(AppState.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var editing = false
@@ -236,10 +243,18 @@ struct SignupDetailView: View {
                 if let errorText {
                     Text(errorText).font(Theme.label(14)).foregroundStyle(Theme.warning)
                 }
-                Text(sheet.kind == .mealTrain ? "MEALS" : "SPOTS")
+                Text(sectionTitle)
                     .font(Theme.label(12, weight: .bold)).tracking(1.5).foregroundStyle(Theme.textDim)
-                VStack(spacing: 10) {
-                    ForEach(sheet.orderedSlots) { slot in slotCard(slot) }
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(sheet.daySections) { sec in
+                        if let d = sec.date {
+                            Text(SignupDate.dayHeader(d))
+                                .font(Theme.stencil(19)).foregroundStyle(Theme.ink)
+                                .padding(.top, sec.id == sheet.daySections.first?.id ? 0 : 10)
+                                .opacity(d < SignupDate.startOfToday ? 0.6 : 1)
+                        }
+                        ForEach(sec.slots) { slot in slotCard(slot) }
+                    }
                 }
             }
             .padding(20)
@@ -263,11 +278,19 @@ struct SignupDetailView: View {
         .alert(noteTarget.map { if case .join = $0 { "Sign Up" } else { "Edit Your Note" } } ?? "",
                isPresented: Binding(get: { noteTarget != nil }, set: { if !$0 { noteTarget = nil } }),
                presenting: noteTarget) { target in
-            TextField(sheet.kind == .mealTrain ? "What are you bringing?" : "Note (optional)", text: $noteText)
+            TextField(sheet.kind == .shifts ? "Note (optional)" : "What are you bringing? (optional)", text: $noteText)
             Button(isJoin(target) ? "Sign Up" : "Save") { submit(target) }
             Button("Cancel", role: .cancel) {}
         } message: { target in
-            Text(isJoin(target) ? "Add a note so everyone knows what you're bringing (optional)." : "")
+            Text(isJoin(target) ? (sheet.kind == .shifts ? "Add a note if you like." : "Add a note so everyone knows what you're bringing.") : "")
+        }
+    }
+
+    private var sectionTitle: String {
+        switch sheet.kind {
+        case .mealTrain: "MEALS"
+        case .shifts:    "TIME SLOTS"
+        case .event:     "WHAT'S NEEDED"
         }
     }
 
@@ -285,6 +308,22 @@ struct SignupDetailView: View {
                 Label(loc, systemImage: "mappin.and.ellipse").font(Theme.label(15)).foregroundStyle(Theme.ink)
                     .textSelection(.enabled)
             }
+            if let ev = sheet.calendarEvent {
+                let text = Label("On the calendar: \(ev.title)", systemImage: "calendar.badge.checkmark")
+                    .font(Theme.label(15, weight: .semibold)).multilineTextAlignment(.leading)
+                if let onOpenEvent {
+                    Button { onOpenEvent(ev.id) } label: {
+                        HStack(spacing: 4) {
+                            text
+                            Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
+                        }
+                        .foregroundStyle(Theme.accent)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    text.foregroundStyle(Theme.ink)
+                }
+            }
             HStack(spacing: 8) {
                 AvatarBadge(avatar: Avatars.find(sheet.avatar), size: 28, memberId: sheet.memberId)
                 Text("Organized by \(sheet.name)").font(Theme.label(14)).foregroundStyle(Theme.textDim)
@@ -298,8 +337,8 @@ struct SignupDetailView: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    if let d = slot.date {
-                        Text(SignupDate.dayHeader(d)).font(Theme.label(16, weight: .bold)).foregroundStyle(Theme.ink)
+                    if let t = slot.timeLine {
+                        Text(t).font(Theme.label(16, weight: .bold)).foregroundStyle(Theme.ink)
                         Text(slot.label).font(Theme.label(14)).foregroundStyle(Theme.textDim)
                     } else {
                         Text(slot.label).font(Theme.label(16, weight: .bold)).foregroundStyle(Theme.ink)
@@ -417,18 +456,48 @@ struct SignupEditorSheet: View {
     @State private var title: String
     @State private var details: String
     @State private var location: String
+    // Meal train / time slots: which days.
+    @State private var multiDay: Bool
+    @State private var day: Date
+    @State private var fromDay: Date
+    @State private var toDay: Date
+    @State private var weekdays: Set<Int>          // Calendar weekday numbers, 1 = Sunday
+    // The spots repeated on each of those days.
+    @State private var mealSlots: [SlotDraft]
+    @State private var shiftSlots: [SlotDraft]
+    // Event: when it happens, and what's needed.
     @State private var hasDate: Bool
     @State private var eventDate: Date
-    // Meal train: the days, plus what's needed each day and how many people per day.
-    @State private var mealDays: Set<DateComponents>
-    @State private var mealLabel: String
-    @State private var mealCapacity: Int
-    // Event / other: a list of items or jobs.
+    @State private var hasTime: Bool
+    @State private var eventStart: Date
+    @State private var hasEnd: Bool
+    @State private var eventEnd: Date
     @State private var items: [ItemDraft]
+    // Linked calendar event (optional), and the upcoming events to pick from.
+    @State private var eventId: UUID?
+    @State private var eventTitle: String?
+    @State private var calendarEvents: [CalEvent] = []
     @State private var working = false
     @State private var confirmDelete = false
     @State private var confirmDrop: Int?        // sign-ups that saving would remove
     @State private var errorText: String?
+
+    static let maxDays = 62
+    static let maxSlots = 400
+
+    // A spot repeated on each day: "Dinner", or "9:00 to 11:00 AM" with 2 spots.
+    // slotIds remembers the existing spot for each day so edits keep sign-ups.
+    struct SlotDraft: Identifiable {
+        let id = UUID()
+        var label: String
+        var hasTime: Bool
+        var start: Date
+        var end: Date
+        var capacity: Int
+        var slotIds: [String: UUID] = [:]
+        var claimed: [String: Int] = [:]
+        var maxClaimed: Int { claimed.values.max() ?? 0 }
+    }
 
     struct ItemDraft: Identifiable {
         let id = UUID()
@@ -438,40 +507,162 @@ struct SignupEditorSheet: View {
         var claimed: Int
     }
 
-    init(sheet: SignupSheet?, onSaved: @escaping () -> Void, onDeleted: @escaping () -> Void = {}) {
+    static func defaultMeal() -> SlotDraft {
+        SlotDraft(label: "Dinner", hasTime: false, start: SignupTime.date(nil, default: 17 * 60),
+                  end: SignupTime.date(nil, default: 18 * 60), capacity: 1)
+    }
+    static func defaultShift(after prev: SlotDraft? = nil) -> SlotDraft {
+        let startM = prev.map { SignupTime.minutes(SignupTime.key($0.end)) ?? 9 * 60 } ?? 9 * 60
+        let len = prev.map { max(30, (SignupTime.minutes(SignupTime.key($0.end)) ?? 0) - (SignupTime.minutes(SignupTime.key($0.start)) ?? 0)) } ?? 120
+        return SlotDraft(label: prev?.label ?? "", hasTime: true,
+                         start: SignupTime.date(nil, default: min(startM, 23 * 60)),
+                         end: SignupTime.date(nil, default: min(startM + len, 23 * 60 + 59)),
+                         capacity: prev?.capacity ?? 2)
+    }
+
+    // linkTo starts a new sign-up from a calendar event: linked, and filled in
+    // with the event's title, place, day and time.
+    init(sheet: SignupSheet?, initialKind: SignupKind = .mealTrain, linkTo: Occurrence? = nil,
+         onSaved: @escaping () -> Void, onDeleted: @escaping () -> Void = {}) {
         self.sheet = sheet; self.onSaved = onSaved; self.onDeleted = onDeleted
-        let k = sheet?.kind ?? .mealTrain
-        let slots = sheet?.orderedSlots ?? []
+        let k = sheet?.kind ?? (linkTo != nil ? .event : initialKind)
+        _eventId = State(initialValue: sheet?.eventId ?? linkTo?.event.id)
+        _eventTitle = State(initialValue: sheet?.calendarEvent?.title ?? linkTo?.event.title)
+        let today = SignupDate.startOfToday
         _kind = State(initialValue: k)
         _title = State(initialValue: sheet?.title ?? "")
         _details = State(initialValue: sheet?.details ?? "")
         _location = State(initialValue: sheet?.location ?? "")
+
+        // Days and repeating spots, rebuilt from an existing meal train / time slots sheet.
+        var multi = false, one = today, from = today
+        var to = Calendar.current.date(byAdding: .day, value: 6, to: today) ?? today
+        var wds: Set<Int> = Set(1...7)
+        var drafts: [SlotDraft] = []
+        if let sheet, k.usesDays {
+            let sections = sheet.daySections.filter { $0.date != nil }
+            let dates = sections.compactMap(\.date)
+            if dates.count == 1 { one = dates[0] }
+            if dates.count > 1, let f = dates.first, let l = dates.last {
+                multi = true; from = f; to = l
+                wds = Set(dates.map { Calendar.current.component(.weekday, from: $0) })
+            }
+            if let first = sections.first {
+                drafts = first.slots.map { s in
+                    SlotDraft(label: s.label, hasTime: s.startTime != nil,
+                              start: SignupTime.date(s.startTime, default: 17 * 60),
+                              end: SignupTime.date(s.endTime ?? s.startTime, default: 18 * 60),
+                              capacity: s.capacity)
+                }
+                for sec in sections {
+                    for (i, s) in sec.slots.enumerated() where i < drafts.count {
+                        drafts[i].slotIds[sec.id] = s.id
+                        drafts[i].claimed[sec.id] = s.claims.count
+                    }
+                }
+            }
+        }
+        _multiDay = State(initialValue: multi)
+        _day = State(initialValue: one)
+        _fromDay = State(initialValue: from)
+        _toDay = State(initialValue: to)
+        _weekdays = State(initialValue: wds)
+        _mealSlots = State(initialValue: k == .mealTrain && !drafts.isEmpty ? drafts : [Self.defaultMeal()])
+        _shiftSlots = State(initialValue: k == .shifts && !drafts.isEmpty ? drafts : [Self.defaultShift()])
+
         let ed = sheet?.eventDate.flatMap(SignupDate.parse)
-        _hasDate = State(initialValue: ed != nil)
-        _eventDate = State(initialValue: ed ?? Calendar.current.startOfDay(for: Date()))
-        if k == .mealTrain {
-            _mealDays = State(initialValue: Set(slots.compactMap(\.date).map(Self.components)))
-            _mealLabel = State(initialValue: slots.first?.label ?? "Dinner")
-            _mealCapacity = State(initialValue: slots.first?.capacity ?? 1)
-            _items = State(initialValue: [ItemDraft(label: "", capacity: 1, claimed: 0)])
-        } else {
-            _mealDays = State(initialValue: [])
-            _mealLabel = State(initialValue: "Dinner")
-            _mealCapacity = State(initialValue: 1)
-            _items = State(initialValue: slots.isEmpty
-                ? [ItemDraft(label: "", capacity: 1, claimed: 0)]
-                : slots.map { ItemDraft(slotId: $0.id, label: $0.label, capacity: $0.capacity, claimed: $0.claims.count) })
+        _hasDate = State(initialValue: sheet == nil ? true : ed != nil)
+        _eventDate = State(initialValue: ed ?? today)
+        _hasTime = State(initialValue: sheet == nil ? true : sheet?.eventTime != nil)
+        _eventStart = State(initialValue: SignupTime.date(sheet?.eventTime, default: 12 * 60))
+        _hasEnd = State(initialValue: sheet?.eventEndTime != nil)
+        _eventEnd = State(initialValue: SignupTime.date(sheet?.eventEndTime, default: 14 * 60))
+        let slots = sheet?.orderedSlots ?? []
+        _items = State(initialValue: k == .event && !slots.isEmpty
+            ? slots.map { ItemDraft(slotId: $0.id, label: $0.label, capacity: $0.capacity, claimed: $0.claims.count) }
+            : [ItemDraft(label: "", capacity: 1, claimed: 0)])
+
+        if sheet == nil, let occ = linkTo {
+            let f = Self.prefill(occ.event, start: occ.start, end: occ.end)
+            _title = State(initialValue: occ.event.title)
+            _location = State(initialValue: occ.event.location ?? "")
+            _eventDate = State(initialValue: f.day)
+            _eventStart = State(initialValue: f.start)
+            _hasEnd = State(initialValue: f.end != nil)
+            if let e = f.end { _eventEnd = State(initialValue: e) }
         }
     }
 
-    static func components(_ d: Date) -> DateComponents {
-        Calendar.current.dateComponents([.calendar, .era, .year, .month, .day], from: d)
+    // A calendar event's day and times, as the editor's local day and time pickers.
+    private static func prefill(_ ev: CalEvent, start: Date, end: Date) -> (day: Date, start: Date, end: Date?) {
+        let c = CalFmt.central
+        let d = c.dateComponents([.year, .month, .day, .hour, .minute], from: start)
+        let e = c.dateComponents([.hour, .minute], from: end)
+        let day = Calendar.current.date(from: DateComponents(year: d.year, month: d.month, day: d.day)) ?? SignupDate.startOfToday
+        let s = SignupTime.date(nil, default: (d.hour ?? 12) * 60 + (d.minute ?? 0))
+        let endM = (e.hour ?? 0) * 60 + (e.minute ?? 0)
+        let sameDay = c.isDate(start, inSameDayAs: end)
+        return (day, s, sameDay && end > start ? SignupTime.date(nil, default: endM) : nil)
+    }
+
+    // Events worth linking: anything still ahead (repeating ones until they end),
+    // plus whatever this sheet is already linked to.
+    private var linkableEvents: [CalEvent] {
+        let today = SignupDate.startOfToday
+        return calendarEvents.filter { ev in
+            if ev.id == eventId { return true }
+            if ev.recurrence == .none { return ev.endsAt >= today }
+            return ev.recurrenceUntil.map { $0 >= today } ?? true
+        }
+        .sorted { $0.startsAt < $1.startsAt }
+    }
+
+    private func eventChoiceLabel(_ ev: CalEvent) -> String {
+        ev.recurrence == .none ? "\(ev.title), \(CalFmt.shortDate(ev.startsAt))" : "\(ev.title), \(ev.recurrence.label.lowercased())"
+    }
+
+    private func link(_ ev: CalEvent?) {
+        eventId = ev?.id; eventTitle = ev?.title
+        guard let ev else { return }
+        if title.trimmed.isEmpty { title = ev.title }
+        if location.trimmed.isEmpty { location = ev.location ?? "" }
+        // A one-time event fills in the sign-up's day and time.
+        if kind == .event, ev.recurrence == .none {
+            let f = Self.prefill(ev, start: ev.startsAt, end: ev.endsAt)
+            hasDate = true; eventDate = f.day; hasTime = true; eventStart = f.start
+            hasEnd = f.end != nil
+            if let e = f.end { eventEnd = e }
+        }
+    }
+
+    @ViewBuilder private var calendarField: some View {
+        fieldLabel("CALENDAR EVENT (OPTIONAL)")
+        Menu {
+            Button("None") { link(nil) }
+            ForEach(linkableEvents) { ev in
+                Button(eventChoiceLabel(ev)) { link(ev) }
+            }
+        } label: {
+            HStack {
+                Image(systemName: "calendar").foregroundStyle(Theme.accent)
+                Text(eventTitle ?? "Not linked")
+                    .font(Theme.label(16)).foregroundStyle(eventTitle == nil ? Theme.textDim : Theme.ink)
+                    .lineLimit(1)
+                Spacer()
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.textDim)
+            }
+            .modifier(SignupField())
+        }
+        Text("Link it to an event on the calendar so each one shows the other.")
+            .font(Theme.label(13)).foregroundStyle(Theme.textDim)
     }
 
     var body: some View {
         NavigationStack {
             ZStack {
                 Theme.background.ignoresSafeArea()
+                ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         fieldLabel("WHAT KIND")
@@ -479,6 +670,7 @@ struct SignupEditorSheet: View {
                             ForEach(SignupKind.allCases) { Text($0.pickerTitle).tag($0) }
                         }
                         .pickerStyle(.segmented)
+                        Text(kindHint).font(Theme.label(13)).foregroundStyle(Theme.textDim)
 
                         fieldLabel("TITLE")
                         TextField(titlePlaceholder, text: $title)
@@ -499,7 +691,15 @@ struct SignupEditorSheet: View {
                         TextField(kind == .mealTrain ? "Where meals should go" : "Where it is", text: $location)
                             .modifier(SignupField())
 
-                        if kind == .mealTrain { mealFields } else { itemFields }
+                        calendarField
+
+                        if kind.usesDays {
+                            dayFields
+                            repeatingSlotFields
+                        } else {
+                            eventFields
+                            itemFields
+                        }
 
                         if let errorText {
                             Text(errorText).font(Theme.label(14)).foregroundStyle(Theme.warning)
@@ -519,8 +719,19 @@ struct SignupEditorSheet: View {
                         }
                     }
                     .padding(20)
+                    Color.clear.frame(height: 1).id("bottom")
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .task { calendarEvents = (try? await GroupService.events()) ?? [] }
+                #if DEBUG
+                .task {   // Dev shortcut: EDITOR_SCROLL=1 (or "multi") shows the lower half of the form.
+                    if let v = ProcessInfo.processInfo.environment["EDITOR_SCROLL"] {
+                        if v == "multi" { multiDay = true; weekdays = [2, 3, 4, 5, 6]; mealSlots[0].hasTime = true }
+                        try? await Task.sleep(for: .milliseconds(600)); proxy.scrollTo("bottom", anchor: .bottom)
+                    }
+                }
+                #endif
+                }
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -542,59 +753,194 @@ struct SignupEditorSheet: View {
         }
     }
 
+    private var kindHint: String {
+        switch kind {
+        case .mealTrain: "Meals over one day or several, like for a new baby or a hard season."
+        case .shifts:    "Time slots on one day or several, like volunteer shifts for a charity."
+        case .event:     "Something happening at a set time, where people sign up to bring or do things, like a potluck."
+        }
+    }
+
     private var titlePlaceholder: String {
         switch kind {
         case .mealTrain: "Meals for the Smith family"
-        case .event:     "Christmas party"
-        case .other:     "Nursery volunteers"
+        case .shifts:    "Food pantry volunteers"
+        case .event:     "New Year's Day potluck"
         }
     }
 
     private var detailsPlaceholder: String {
         switch kind {
-        case .mealTrain: "Drop-off time, how many people, allergies or dislikes"
-        case .event:     "Time, what to wear, anything to know"
-        case .other:     "What it's for and anything to know"
+        case .mealTrain: "How many people, allergies or dislikes, anything to know"
+        case .shifts:    "What you'll be doing and anything to bring"
+        case .event:     "What to wear, anything to know"
         }
     }
 
-    // MARK: Meal train
+    // MARK: Days (meal train, time slots)
 
-    @ViewBuilder private var mealFields: some View {
-        fieldLabel("PICK THE DAYS")
-        MultiDatePicker("Days", selection: $mealDays)
-            .tint(Theme.accent)
-            .padding(8)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line))
-        Text(mealDays.isEmpty ? "Tap each day a meal is needed."
-                              : "\(mealDays.count) day\(mealDays.count == 1 ? "" : "s") picked.")
-            .font(Theme.label(13)).foregroundStyle(Theme.textDim)
-
-        fieldLabel("WHAT'S NEEDED EACH DAY")
-        TextField("Dinner", text: $mealLabel)
-            .textInputAutocapitalization(.words).modifier(SignupField())
-        Stepper(value: $mealCapacity, in: 1...10) {
-            Text(mealCapacity == 1 ? "1 person per day" : "\(mealCapacity) people per day")
-                .font(Theme.label(16)).foregroundStyle(Theme.ink)
+    @ViewBuilder private var dayFields: some View {
+        fieldLabel("WHICH DAYS")
+        Picker("Days", selection: $multiDay.animation()) {
+            Text("One Day").tag(false)
+            Text("Several Days").tag(true)
         }
-        .modifier(SignupField())
-    }
-
-    // MARK: Event / other
-
-    @ViewBuilder private var itemFields: some View {
-        Toggle(isOn: $hasDate.animation()) {
-            Text("Happens on a set day").font(Theme.label(16)).foregroundStyle(Theme.ink)
-        }
-        .tint(Theme.accent)
-        .modifier(SignupField())
-        if hasDate {
-            DatePicker("Date", selection: $eventDate, displayedComponents: .date)
+        .pickerStyle(.segmented)
+        if multiDay {
+            VStack(spacing: 10) {
+                DatePicker("From", selection: $fromDay, displayedComponents: .date)
+                Divider().overlay(Theme.line)
+                DatePicker("To", selection: $toDay, in: fromDay..., displayedComponents: .date)
+            }
+            .font(Theme.label(16)).tint(Theme.accent)
+            .modifier(SignupField())
+            .onChange(of: fromDay) { _, f in if toDay < f { toDay = f } }
+            weekdayChips
+            Text(dayCountLine).font(Theme.label(13)).foregroundStyle(dayKeys.count > Self.maxDays ? Theme.warning : Theme.textDim)
+        } else {
+            DatePicker("Date", selection: $day, displayedComponents: .date)
                 .font(Theme.label(16)).tint(Theme.accent)
                 .modifier(SignupField())
         }
+    }
 
+    private var weekdayChips: some View {
+        let symbols = Calendar.current.veryShortWeekdaySymbols   // S M T W T F S
+        return HStack(spacing: 6) {
+            ForEach(1...7, id: \.self) { wd in
+                let on = weekdays.contains(wd)
+                Button {
+                    if on { if weekdays.count > 1 { weekdays.remove(wd) } } else { weekdays.insert(wd) }
+                } label: {
+                    Text(symbols[wd - 1])
+                        .font(Theme.label(14, weight: .bold))
+                        .frame(maxWidth: .infinity).frame(height: 36)
+                        .foregroundStyle(on ? Theme.onAccent : Theme.ink)
+                        .background(on ? Theme.accent : Theme.surface, in: Circle())
+                        .overlay(Circle().strokeBorder(on ? Color.clear : Theme.line))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Calendar.current.weekdaySymbols[wd - 1])
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+    }
+
+    private var dayCountLine: String {
+        let n = dayKeys.count
+        if n > Self.maxDays { return "That's \(n) days. Pick up to \(Self.maxDays)." }
+        let skipping = weekdays.count < 7 ? ", only on the days highlighted" : ""
+        return "\(n) day\(n == 1 ? "" : "s")\(skipping)."
+    }
+
+    // Every day the spots repeat on, as "yyyy-MM-dd".
+    private var dayKeys: [String] {
+        guard multiDay else { return [SignupDate.key(day)] }
+        let cal = Calendar.current
+        var out: [String] = []
+        var d = cal.startOfDay(for: fromDay)
+        let end = cal.startOfDay(for: toDay)
+        while d <= end, out.count <= Self.maxDays {
+            if weekdays.contains(cal.component(.weekday, from: d)) { out.append(SignupDate.key(d)) }
+            guard let next = cal.date(byAdding: .day, value: 1, to: d) else { break }
+            d = next
+        }
+        return out
+    }
+
+    // MARK: Repeating spots (meal train, time slots)
+
+    private var repeating: Binding<[SlotDraft]> { kind == .mealTrain ? $mealSlots : $shiftSlots }
+
+    @ViewBuilder private var repeatingSlotFields: some View {
+        fieldLabel(kind == .mealTrain ? "MEALS EACH DAY" : "TIME SLOTS EACH DAY")
+        Text(kind == .mealTrain
+             ? "Usually one, like Dinner. Add a drop-off time if you like."
+             : "Each slot repeats on every day you picked.")
+            .font(Theme.label(13)).foregroundStyle(Theme.textDim)
+        ForEach(repeating) { $slot in
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    TextField(kind == .mealTrain ? "Dinner" : "What it's for (optional)", text: $slot.label)
+                        .textInputAutocapitalization(.words)
+                    if repeating.wrappedValue.count > 1 {
+                        Button { repeating.wrappedValue.removeAll { $0.id == slot.id } } label: {
+                            Image(systemName: "minus.circle.fill").foregroundStyle(Theme.warning)
+                        }
+                        .accessibilityLabel("Remove this slot")
+                    }
+                }
+                Divider().overlay(Theme.line)
+                if kind == .mealTrain {
+                    Toggle(isOn: $slot.hasTime.animation()) {
+                        Text("Set a time").font(Theme.label(15)).foregroundStyle(Theme.ink)
+                    }
+                    .tint(Theme.accent)
+                }
+                if slot.hasTime || kind == .shifts {
+                    DatePicker("Starts", selection: $slot.start, displayedComponents: .hourAndMinute)
+                    DatePicker("Ends", selection: $slot.end, displayedComponents: .hourAndMinute)
+                }
+                Stepper(value: $slot.capacity, in: max(1, slot.maxClaimed)...50) {
+                    Text(spotsText(slot.capacity, perDay: true)).font(Theme.label(15)).foregroundStyle(Theme.ink)
+                }
+            }
+            .font(Theme.label(15)).tint(Theme.accent)
+            .modifier(SignupField())
+        }
+        Button {
+            if kind == .mealTrain {
+                mealSlots.append(SlotDraft(label: "", hasTime: false, start: SignupTime.date(nil, default: 12 * 60),
+                                           end: SignupTime.date(nil, default: 13 * 60), capacity: 1))
+            } else {
+                shiftSlots.append(Self.defaultShift(after: shiftSlots.last))
+            }
+        } label: {
+            Label(kind == .mealTrain ? "Add Another Meal" : "Add a Time Slot", systemImage: "plus.circle.fill")
+                .font(Theme.label(15, weight: .semibold)).foregroundStyle(Theme.accent)
+        }
+        if totalSlots > Self.maxSlots {
+            Text("That's \(totalSlots) spots in all. Pick fewer days or slots (up to \(Self.maxSlots)).")
+                .font(Theme.label(13)).foregroundStyle(Theme.warning)
+        }
+    }
+
+    // "1 person each day" for a meal; "3 spots" for a time slot.
+    private func spotsText(_ n: Int, perDay: Bool) -> String {
+        if kind == .mealTrain && perDay { return n == 1 ? "1 person each day" : "\(n) people each day" }
+        return n == 1 ? "1 spot" : "\(n) spots"
+    }
+
+    // MARK: Event
+
+    @ViewBuilder private var eventFields: some View {
+        fieldLabel("WHEN")
+        VStack(alignment: .leading, spacing: 10) {
+            Toggle(isOn: $hasDate.animation()) {
+                Text("Happens on a set day").font(Theme.label(16)).foregroundStyle(Theme.ink)
+            }
+            if hasDate {
+                DatePicker("Date", selection: $eventDate, displayedComponents: .date)
+                Divider().overlay(Theme.line)
+                Toggle(isOn: $hasTime.animation()) {
+                    Text("Set a time").font(Theme.label(16)).foregroundStyle(Theme.ink)
+                }
+                if hasTime {
+                    DatePicker("Starts", selection: $eventStart, displayedComponents: .hourAndMinute)
+                    Toggle(isOn: $hasEnd.animation()) {
+                        Text("Set an end time").font(Theme.label(16)).foregroundStyle(Theme.ink)
+                    }
+                    if hasEnd {
+                        DatePicker("Ends", selection: $eventEnd, displayedComponents: .hourAndMinute)
+                    }
+                }
+            }
+        }
+        .font(Theme.label(16)).tint(Theme.accent)
+        .modifier(SignupField())
+    }
+
+    @ViewBuilder private var itemFields: some View {
         fieldLabel("WHAT'S NEEDED")
         Text("Add each item or job and how many people can take it.")
             .font(Theme.label(13)).foregroundStyle(Theme.textDim)
@@ -627,33 +973,39 @@ struct SignupEditorSheet: View {
 
     // MARK: Save
 
-    private var dayKeys: [String] {
-        mealDays.compactMap { c in
-            guard let y = c.year, let m = c.month, let d = c.day else { return nil }
-            return String(format: "%04d-%02d-%02d", y, m, d)
-        }
-        .sorted()
-    }
+    private var totalSlots: Int { dayKeys.count * repeating.wrappedValue.count }
 
     private var slotInputs: [SignupService.SlotInput] {
-        if kind == .mealTrain {
-            let existing = (sheet?.kind == .mealTrain ? sheet?.slots : nil) ?? []
-            let byDay = Dictionary(existing.compactMap { s in s.slotDate.map { (String($0.prefix(10)), s) } },
-                                   uniquingKeysWith: { a, _ in a })
-            let label = mealLabel.trimmed.isEmpty ? "Dinner" : mealLabel.trimmed
-            return dayKeys.map { k in
-                let old = byDay[k]
-                return .init(id: old?.id, label: label, slot_date: k,
-                             capacity: max(mealCapacity, old?.claims.count ?? 0))
+        if kind.usesDays {
+            let sameKind = sheet?.kind == kind
+            let fallback = kind == .mealTrain ? "Meal" : "Volunteer"
+            var out: [SignupService.SlotInput] = []
+            for key in dayKeys {
+                for slot in repeating.wrappedValue {
+                    let timed = slot.hasTime || kind == .shifts
+                    let start = SignupTime.key(slot.start), end = SignupTime.key(slot.end)
+                    out.append(.init(id: sameKind ? slot.slotIds[key] : nil,
+                                     label: slot.label.trimmed.isEmpty ? fallback : slot.label.trimmed,
+                                     slot_date: key,
+                                     start_time: timed ? start : nil,
+                                     end_time: timed && end > start ? end : nil,
+                                     capacity: max(slot.capacity, slot.claimed[key] ?? 0)))
+                }
             }
+            return out
         }
-        let reuse = sheet?.kind != .mealTrain
+        let reuse = sheet?.kind == .event
         return items.filter { !$0.label.trimmed.isEmpty }.map {
-            .init(id: reuse ? $0.slotId : nil, label: $0.label.trimmed, slot_date: nil, capacity: $0.capacity)
+            .init(id: reuse ? $0.slotId : nil, label: $0.label.trimmed, slot_date: nil,
+                  start_time: nil, end_time: nil, capacity: $0.capacity)
         }
     }
 
-    private var canSave: Bool { !title.trimmed.isEmpty && !slotInputs.isEmpty }
+    private var canSave: Bool {
+        guard !title.trimmed.isEmpty, !slotInputs.isEmpty else { return false }
+        if kind.usesDays { return dayKeys.count <= Self.maxDays && totalSlots <= Self.maxSlots }
+        return true
+    }
 
     // Sign-ups on spots that this save would remove.
     private var droppedClaims: Int {
@@ -666,13 +1018,18 @@ struct SignupEditorSheet: View {
 
     private func save(confirmed: Bool) {
         if !confirmed, droppedClaims > 0 { confirmDrop = droppedClaims; return }
+        let isEvent = kind == .event
+        let start = SignupTime.key(eventStart), end = SignupTime.key(eventEnd)
         working = true; errorText = nil
         Task {
             do {
                 try await SignupService.save(
                     id: sheet?.id, kind: kind, title: title.trimmed, details: nilIfBlank(details),
                     location: nilIfBlank(location),
-                    eventDate: (kind != .mealTrain && hasDate) ? SignupDate.key(eventDate) : nil,
+                    eventDate: isEvent && hasDate ? SignupDate.key(eventDate) : nil,
+                    eventTime: isEvent && hasDate && hasTime ? start : nil,
+                    eventEndTime: isEvent && hasDate && hasTime && hasEnd && end > start ? end : nil,
+                    eventId: eventId,
                     slots: slotInputs)
                 onSaved(); dismiss()
             } catch {

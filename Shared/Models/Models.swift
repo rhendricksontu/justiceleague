@@ -227,6 +227,7 @@ struct CardMeta: Codable, Hashable {
     var signupId: UUID?
     var signupKind: String?
     var eventDate: String?
+    var eventTime: String?
 
     struct Result: Codable, Hashable {
         let name: String
@@ -242,7 +243,7 @@ struct CardMeta: Codable, Hashable {
         case neutralSite = "neutral_site", lockAt = "lock_at"
         case scoreA = "score_a", scoreB = "score_b", result, winner, count
         case recipeId = "recipe_id", category, photoPath = "photo_path"
-        case signupId = "signup_id", signupKind = "signup_kind", eventDate = "event_date"
+        case signupId = "signup_id", signupKind = "signup_kind", eventDate = "event_date", eventTime = "event_time"
     }
 }
 

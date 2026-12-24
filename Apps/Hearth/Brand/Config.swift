@@ -9,7 +9,7 @@ enum Config {
     static let supabaseAnonKey = "sb_publishable_LO87wYFn69issM5EsLRxpg_FOou-bvx"
 
     // Days (Bible plan, prayer requests, meal weeks) roll over at midnight Central.
-    static let privacyURL = URL(string: "https://justiceleagueok.com/hearth/privacy")!
+    static let privacyURL = URL(string: "https://justiceleagueok.com/betterhalf/privacy")!
     static let timeZone = TimeZone(identifier: "America/Chicago")!
 
     // Giphy API key for in-app GIF search.

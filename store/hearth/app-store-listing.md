@@ -11,7 +11,7 @@ Anything in **[brackets]** you fill in.
 - **Subtitle (30 char max):** `The Chaos Coordinators`
 - **Category:** Primary = **Social Networking**; Secondary (optional) = **Lifestyle**
 - **Content Rights:** You own or have rights to all content (check the box).
-- **Privacy Policy URL:** `https://justiceleagueok.com/hearth/privacy`
+- **Privacy Policy URL:** `https://justiceleagueok.com/betterhalf/privacy`
 
 ---
 
@@ -38,14 +38,15 @@ BIBLE
 - Mark your reading done and keep your streak; Reading Together shows the group's progress
 - A full Bible reader that opens right where you left off
 
-FRONT PORCH (CHAT)
+BETTER HALVES (GROUP CHAT)
 - Group messaging with photos, videos, GIFs, files and voice messages
 - React with any emoji, reply, and pin the good stuff
 - New recipes, sign-ups and events show up right in the conversation
 
 SIGN-UPS
-- Meal trains: pick the days, and each lady claims a day and notes what she's bringing
-- Events and everything else: list what's needed and how many spots each has, from desserts to set-up crew
+- Meal trains: pick one day or a range of days (weekdays only, if you like), with an optional drop-off time; each lady claims a day and notes what she's bringing
+- Time slots: shifts on one day or several, like volunteering for a charity, each with its own number of spots
+- Events: a date and time, like a New Year's potluck, with a list of what's needed from desserts to set-up crew
 - See at a glance what's still open, and the organizer is notified when someone signs up
 
 RECIPE BOOK

@@ -638,7 +638,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.justiceleagueok.hearth;
+				PRODUCT_BUNDLE_IDENTIFIER = com.justiceleagueok.betterhalf;
 				PRODUCT_NAME = Hearth;
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) HEARTH";
@@ -664,7 +664,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.justiceleagueok.hearth;
+				PRODUCT_BUNDLE_IDENTIFIER = com.justiceleagueok.betterhalf;
 				PRODUCT_NAME = Hearth;
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) HEARTH";

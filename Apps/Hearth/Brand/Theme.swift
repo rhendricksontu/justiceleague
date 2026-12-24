@@ -34,9 +34,8 @@ enum Theme {
 }
 
 // Section header / title. Same API as Justice League's so shared screens don't
-// care which app they're in. Outlined (default) headers sit on the cream background
-// with thin ember rules either side; `solid` headers sit on white cards, plain.
-// `slanted` is accepted for API parity and ignored (serif titles stay upright).
+// care which app they're in. Better Half titles are always a plain serif label;
+// `solid` and `slanted` are accepted for API parity and ignored.
 struct StencilTitle: View {
     let text: String
     var size: CGFloat = 30
@@ -46,17 +45,8 @@ struct StencilTitle: View {
         self.text = text; self.size = size; self.solid = solid; self.slanted = slanted
     }
 
-    var body: some View {
-        if solid {
-            label
-        } else {
-            HStack(spacing: size * 0.4) {
-                rule
-                label
-                rule
-            }
-        }
-    }
+    // Plain serif title (no rules on either side).
+    var body: some View { label }
 
     private var label: some View {
         Text(text.titleCased)
@@ -65,35 +55,24 @@ struct StencilTitle: View {
             .lineLimit(1)
             .minimumScaleFactor(0.7)
     }
-
-    private var rule: some View {
-        Capsule().fill(Theme.highlight.opacity(0.8))
-            .frame(width: size * 0.9, height: max(1.5, size * 0.06))
-    }
 }
 
 // The brand lockup used on login / splash / profile.
 struct AppWordmark: View {
     var size: CGFloat = 40
-    var tagline: String = "THE CHAOS COORDINATORS"
+    var tagline: String = ""   // accepted for API parity; Better Half's lockup is just the name
     var body: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: size * 0.22) {
-                Text("½")   // the app icon's mark: the "better half"
-                    .font(.system(size: size * 1.25, weight: .regular, design: .serif))
-                    .foregroundStyle(Theme.action)
-                    .accessibilityHidden(true)
-                Text("Better Half")
-                    .font(.system(size: size, weight: .bold, design: .serif))
-                    .foregroundStyle(Theme.ink)
-            }
-            HStack(spacing: 8) {
-                Capsule().fill(Theme.highlight).frame(width: 24, height: 2)
-                Text(tagline)
-                    .font(Theme.label(11, weight: .semibold)).tracking(2.2)
-                    .foregroundStyle(Theme.accentDeep)
-                Capsule().fill(Theme.highlight).frame(width: 24, height: 2)
-            }
+        // The icon's mark stacked above the name, like the app icon over its label.
+        // The mark leads; the name sits quietly beneath it.
+        VStack(spacing: size * 0.05) {
+            Text("½")   // the "better half"
+                .font(.system(size: size * 1.9, weight: .regular, design: .serif))
+                .foregroundStyle(Theme.action)
+                .accessibilityHidden(true)
+            Text("Better Half")
+                .font(.system(size: size * 0.6, weight: .medium, design: .serif))
+                .tracking(size * 0.02)
+                .foregroundStyle(Theme.accentDeep)
         }
     }
 }

@@ -464,6 +464,11 @@ struct CalendarView: View {
                 }
             }
             .task { model.currentMemberId = app.currentMember?.id; await model.start() }
+            #if DEBUG
+            .task {   // Dev shortcut: OPEN_EVENT=<uuid> opens that event.
+                if let v = ProcessInfo.processInfo.environment["OPEN_EVENT"], let id = UUID(uuidString: v) { openEvent = id }
+            }
+            #endif
             // A Comms event card asked to open a specific event — present its detail
             // once the event is loaded (fetching first if needed), then consume it.
             .task(id: openEvent) {
@@ -743,6 +748,12 @@ struct EventDetailView: View {
     @Environment(\.openURL) private var openURL
     @State private var confirmDelete = false
     @State private var showNotesEditor = false
+    #if !JUSTICE_LEAGUE
+    @Environment(AppState.self) private var app
+    @State private var signups: [SignupSheet] = []
+    @State private var openSignup: SignupSheet?
+    @State private var addingSignup = false
+    #endif
 
     var body: some View {
         NavigationStack {
@@ -806,6 +817,10 @@ struct EventDetailView: View {
                             }
                         }
 
+                        #if !JUSTICE_LEAGUE
+                        signupsPanel
+                        #endif
+
                         if canManage {
                             Button("DELETE EVENT") { confirmDelete = true }
                                 .buttonStyle(ActionButtonStyle(tint: Theme.warning, fg: Theme.onPrimary))
@@ -840,8 +855,60 @@ struct EventDetailView: View {
             .sheet(isPresented: $showNotesEditor) {
                 EventNotesEditView(model: model, occ: occ).flyUpSheet()
             }
+            #if !JUSTICE_LEAGUE
+            .task { await loadSignups() }
+            #if DEBUG
+            .task {   // Dev shortcut: ADD_SIGNUP=1 opens the linked sign-up editor.
+                if ProcessInfo.processInfo.environment["ADD_SIGNUP"] != nil {
+                    try? await Task.sleep(for: .milliseconds(600)); addingSignup = true
+                }
+            }
+            #endif
+            .sheet(item: $openSignup) { s in
+                NavigationStack {
+                    SignupDetailView(sheet: s, onChanged: { Task { await loadSignups() } })
+                }
+                .flyUpSheet()
+            }
+            .sheet(isPresented: $addingSignup) {
+                SignupEditorSheet(sheet: nil, linkTo: occ) { Task { await loadSignups() } }
+                    .flyUpSheet()
+            }
+            #endif
         }
     }
+
+    #if !JUSTICE_LEAGUE
+    // Sign-ups linked to this event. A repeating event shows the ones for this
+    // date (or with no date of their own).
+    private func loadSignups() async {
+        guard let all = try? await SignupService.sheets(forEvent: occ.event.id) else { return }
+        let day = CalFmt.dayKey(occ.start)
+        signups = occ.event.recurrence == .none ? all : all.filter { s in
+            s.dates.isEmpty || s.dates.contains { SignupDate.key($0) == day }
+        }
+    }
+
+    private var signupsPanel: some View {
+        FieldPanel {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("SIGN-UPS").font(Theme.label(12, weight: .bold)).tracking(1).foregroundStyle(.black)
+                if signups.isEmpty {
+                    Text("Need meals, food or helpers for this? Post a sign-up and it will show here.")
+                        .font(Theme.label(14)).foregroundStyle(Theme.textDim)
+                }
+                ForEach(signups) { s in
+                    Button { openSignup = s } label: { SignupCard(sheet: s, me: app.currentMember?.id) }
+                        .buttonStyle(.plain)
+                }
+                Button { addingSignup = true } label: {
+                    Label("Add a Sign-Up", systemImage: "list.clipboard")
+                        .font(Theme.label(15, weight: .bold)).foregroundStyle(Theme.accent)
+                }
+            }
+        }
+    }
+    #endif
 
     // Notes shown inside the details card, with their own Add/Edit button (separate
     // from the details pencil above). Others see notes only when present.
