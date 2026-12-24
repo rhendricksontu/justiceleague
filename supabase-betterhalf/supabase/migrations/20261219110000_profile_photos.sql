@@ -1,4 +1,4 @@
--- Profile photos (The Hearth uses real photos instead of an avatar set).
+-- Profile photos (Better Half uses real photos instead of an avatar set).
 -- Stored in the private "profile-photos" bucket under <member_id>/<file>.jpg.
 -- members.avatar holds "photo:<path>" to point at the member's current photo.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)

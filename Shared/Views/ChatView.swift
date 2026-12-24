@@ -1739,7 +1739,7 @@ struct MessageRow: View {
                     switch message.kind {
                     case "trivia_new": onOpenIntel()
                     case "pickem_new", "pickem_missing": onOpenSports()
-                    case "event_created", "event_updated": onOpenOps(message.meta?.eventId)
+                    case "event_created", "event_updated", "trip_update": onOpenOps(message.meta?.eventId)
                     case "recipe_new": onOpenRecipe(message.meta?.recipeId)
                     case "signup_new": onOpenSignup(message.meta?.signupId)
                     default: break   // cancelled / answered / revealed aren't navigable
@@ -1873,6 +1873,62 @@ struct MessageRow: View {
                 }
                 Text("Tap to sign up.").font(Theme.label(12)).foregroundStyle(Theme.textDim)
             #endif
+            case "trip_update":
+                let items = message.meta?.tripItems ?? []
+                let kind = message.meta?.tripKind.flatMap(TripKind.init(rawValue:)) ?? .other
+                let action = message.meta?.action
+                HStack {
+                    triviaHeader("list.bullet.clipboard.fill", action == "updated" ? "PLAN UPDATED" : "PLANS")
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.accent)
+                }
+                if items.count > 1 {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let ev = message.meta?.title {
+                            Text(ev).font(Theme.label(16, weight: .semibold)).foregroundStyle(.black)
+                        }
+                        ForEach(Array(items.prefix(4).enumerated()), id: \.offset) { _, it in
+                            let k = it.kind.flatMap(TripKind.init(rawValue:)) ?? .other
+                            HStack(spacing: 10) {
+                                ZStack {
+                                    Theme.surfaceHi
+                                    Image(systemName: k.icon).font(.system(size: 14)).foregroundStyle(Theme.accent)
+                                }
+                                .frame(width: 30, height: 30)
+                                .clipShape(RoundedRectangle(cornerRadius: 7))
+                                Text(it.title ?? k.title).font(Theme.label(14, weight: .medium)).foregroundStyle(.black).lineLimit(1)
+                            }
+                        }
+                        if items.count > 4 {
+                            Text("and \(items.count - 4) more").font(Theme.label(13)).foregroundStyle(Theme.textDim)
+                        }
+                        if let n = message.meta?.name {
+                            Text("Shared by \(n)").font(Theme.label(13)).foregroundStyle(Theme.textDim)
+                        }
+                    }
+                } else {
+                    HStack(alignment: .center, spacing: 12) {
+                        ZStack {
+                            Theme.surfaceHi
+                            Image(systemName: kind.icon).font(.system(size: 22)).foregroundStyle(Theme.accent)
+                        }
+                        .frame(width: 52, height: 52)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(message.meta?.itemTitle ?? message.text)
+                                .font(Theme.label(16, weight: .semibold)).foregroundStyle(.black)
+                            if let ev = message.meta?.title {
+                                Text("\(kind.title) for \(ev)").font(Theme.label(13, weight: .semibold)).foregroundStyle(Theme.highlight)
+                            }
+                            if let n = message.meta?.name {
+                                Text("\(action == "updated" ? "Updated" : "Added") by \(n)")
+                                    .font(Theme.label(13)).foregroundStyle(Theme.textDim)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+                Text("Tap to see the plans.").font(Theme.label(12)).foregroundStyle(Theme.textDim)
             case "event_cancelled":
                 HStack(spacing: 8) {
                     Image(systemName: "calendar.badge.minus")
@@ -3287,6 +3343,7 @@ struct GifPickerView: View {
     @State private var loading = false
     @State private var downloadingId: String?
     @State private var searchTask: Task<Void, Never>?
+    @FocusState private var searchFocused: Bool
 
     private let columns = [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)]
 
@@ -3299,6 +3356,9 @@ struct GifPickerView: View {
                         Image(systemName: "magnifyingglass").foregroundStyle(.black)
                         TextField("", text: $query)
                             .foregroundStyle(Theme.textPrimary)
+                            .focused($searchFocused)
+                            .submitLabel(.search)
+                            .autocorrectionDisabled()
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(Theme.surface).clipShape(Capsule())

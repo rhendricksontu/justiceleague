@@ -231,6 +231,7 @@ struct AddMemberView: View {
     @State private var master = false
     @State private var bookie = false
     @State private var working = false
+    @FocusState private var focus: MemberField?
 
     var body: some View {
         NavigationStack {
@@ -242,8 +243,12 @@ struct AddMemberView: View {
                             VStack(alignment: .leading, spacing: 12) {
                                 fieldLabel("NAME")
                                 inputField($name)
+                                    .textContentType(.name).textInputAutocapitalization(.words)
+                                    .formField(MemberField.name, focus: $focus, order: MemberField.order)
                                 fieldLabel("PHONE")
                                 inputField($phone, keyboard: .phonePad)
+                                    .textContentType(.telephoneNumber)
+                                    .formField(MemberField.phone, focus: $focus, order: MemberField.order)
                                     .onChange(of: phone) { _, v in
                                         let f = PhoneUtil.format(v); if f != v { phone = f }
                                     }
@@ -275,13 +280,18 @@ struct AddMemberView: View {
                     }
                     .padding(20)
                 }
-                .scrollDismissesKeyboard(.immediately)
+                .scrollDismissesKeyboard(.interactively)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) { StencilTitle(Copy.newMemberTitle, size: 20) }
             }
+            .formKeyboardBar($focus, order: MemberField.order)
             .dismissKeyboardOnTap()
+            .task {   // Start with the keyboard on the name.
+                try? await Task.sleep(for: .milliseconds(450))
+                focus = .name
+            }
         }
     }
 }
@@ -295,6 +305,7 @@ struct EditMemberView: View {
     @State private var working = false
     @State private var errorText: String?
     @State private var confirmDelete = false
+    @FocusState private var focus: MemberField?
 
     private var isSelf: Bool { member.id == app.currentMember?.id }
 
@@ -307,8 +318,12 @@ struct EditMemberView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             fieldLabel("NAME")
                             inputField($member.displayName)
+                                .textContentType(.name).textInputAutocapitalization(.words)
+                                .formField(MemberField.name, focus: $focus, order: MemberField.order)
                             fieldLabel("PHONE")
                             inputField($phoneText, keyboard: .phonePad)
+                                .textContentType(.telephoneNumber)
+                                .formField(MemberField.phone, focus: $focus, order: MemberField.order)
                                 .onChange(of: phoneText) { _, v in
                                     let f = PhoneUtil.format(v); if f != v { phoneText = f }
                                 }
@@ -355,10 +370,11 @@ struct EditMemberView: View {
                 }
                 .padding(20)
             }
-            .scrollDismissesKeyboard(.immediately)
+            .scrollDismissesKeyboard(.interactively)
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .principal) { StencilTitle(Copy.editMemberTitle, size: 20) } }
+        .formKeyboardBar($focus, order: MemberField.order)
         .dismissKeyboardOnTap()
         .onAppear { phoneText = PhoneUtil.pretty(member.phone) }
         .alert("Delete \(member.displayName)?", isPresented: $confirmDelete) {
@@ -375,6 +391,12 @@ struct EditMemberView: View {
             Text("This removes them from the roster and deletes their trivia answers. This can't be undone.")
         }
     }
+}
+
+// The name/phone pair on member forms (admin add/edit, Me screen).
+enum MemberField: Hashable {
+    case name, phone
+    static let order: [MemberField] = [.name, .phone]
 }
 
 // Shared styled text field.

@@ -818,6 +818,8 @@ struct EventDetailView: View {
                             }
                         }
 
+                        TripDetailsPanel(event: occ.event)
+
                         #if !JUSTICE_LEAGUE
                         signupsPanel
                         #endif
@@ -829,6 +831,9 @@ struct EventDetailView: View {
                     }
                     .padding(20)
                 }
+                #if DEBUG
+                .defaultScrollAnchor(ProcessInfo.processInfo.environment["EVENT_SCROLL"] != nil ? .bottom : nil)
+                #endif
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -850,8 +855,8 @@ struct EventDetailView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text(occ.event.recurrence == .none
-                     ? "This removes the event and its RSVPs."
-                     : "This is a repeating event. Delete just this date, or the whole series?")
+                     ? "This removes the event, its RSVPs, and any plans, shared costs and attachments."
+                     : "This is a repeating event. Delete just this date, or the whole series? Deleting the series also removes its plans, shared costs and attachments.")
             }
             .sheet(isPresented: $showNotesEditor) {
                 EventNotesEditView(model: model, occ: occ).flyUpSheet()
@@ -1013,7 +1018,7 @@ struct EventNotesEditView: View {
                     }
                     .padding(20)
                 }
-                .scrollDismissesKeyboard(.immediately)
+                .scrollDismissesKeyboard(.interactively)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

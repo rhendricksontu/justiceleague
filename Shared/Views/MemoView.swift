@@ -235,6 +235,8 @@ struct ArmyMemoComposerSheet: View {
     @State private var text: String
     @State private var working = false
     @State private var errorText: String?
+    enum Field: Hashable { case body }
+    @FocusState private var focus: Field?
 
     private var isEditable: Bool { editor != nil }
 
@@ -280,6 +282,7 @@ struct ArmyMemoComposerSheet: View {
                                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line, lineWidth: 1))
                                 .foregroundStyle(.black)
                                 .font(Theme.label(16, weight: .regular))
+                                .focused($focus, equals: .body)
                             if let e = errorText {
                                 Text(e).font(Theme.label(13)).foregroundStyle(Theme.warning)
                             }
@@ -305,11 +308,17 @@ struct ArmyMemoComposerSheet: View {
                     }
                     .padding(20)
                 }
-                .scrollDismissesKeyboard(.immediately)
+                .scrollDismissesKeyboard(.interactively)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) { StencilTitle(Copy.memoTitle, size: 20) }
+            }
+            .formKeyboardBar($focus, order: [Field.body])
+            .task {   // Filing a new one starts with the keyboard up.
+                guard isEditable, memo == nil else { return }
+                try? await Task.sleep(for: .milliseconds(450))
+                focus = .body
             }
         }
     }

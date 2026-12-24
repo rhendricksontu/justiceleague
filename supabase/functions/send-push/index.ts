@@ -86,6 +86,7 @@ Deno.serve(async (req) => {
   let bibleDate = "";   // "2027-01-01"
   let pushTitle = "";   // Better Half sign-ups: text written by the database trigger
   let pushBody = "";
+  let tripEventId = "";  // trip details changed on this event
   try {
     const body = await req.json();
     messageId = String(body?.message_id ?? "");
@@ -105,12 +106,13 @@ Deno.serve(async (req) => {
     bibleDate = String(body?.reading_date ?? "");
     pushTitle = String(body?.push_title ?? "");
     pushBody = String(body?.push_body ?? "");
+    tripEventId = String(body?.trip_event_id ?? "");
   } catch {
     return new Response("bad_request", { status: 400 });
   }
   const isBible = kind === "bible_morning" || kind === "bible_nudge";
   if (!messageId && !eventId && !questionId && !responseId && !championMonth && !recipeId &&
-      kind !== "deleted" && kind !== "pickem_slate" && !isBible && kind !== "signup") {
+      kind !== "deleted" && kind !== "pickem_slate" && !isBible && kind !== "signup" && kind !== "trip") {
     return new Response("no_id", { status: 400 });
   }
 
@@ -186,6 +188,15 @@ Deno.serve(async (req) => {
     preview = evStart ? eventDates(evStart, evEnd || undefined) : "This event was cancelled.";
     threadId = "league-events";          // everyone hears, including the creator
     tapRoute = "ops";
+  } else if (kind === "trip") {
+    // Trip details added or changed on an event (flight, lodging, reservation...).
+    // Text comes from the database trigger; tapping opens that event.
+    if (!pushTitle) return new Response("no_title", { status: 400 });
+    title = pushTitle;
+    preview = pushBody;
+    excludeMember = payloadExclude || null;
+    threadId = "trips";
+    tapRoute = tripEventId ? `ops:${tripEventId}` : "ops";
   } else if (eventId) {
     const { data: ev } = await admin
       .from("events")
@@ -234,7 +245,7 @@ Deno.serve(async (req) => {
     preview = pushBody;
     onlyMembers = payloadOnlyMembers;
     excludeMember = payloadExclude || null;
-    threadId = "hearth-signups";
+    threadId = "betterhalf-signups";
     tapRoute = "signups";
   } else if (recipeId) {
     // Better Half: a member shared a recipe (the Front Porch card is posted by the trigger).
@@ -248,7 +259,7 @@ Deno.serve(async (req) => {
     title = `${who} shared a recipe`;
     preview = r.title as string;
     excludeMember = r.member_id as string;
-    threadId = "hearth-recipes";
+    threadId = "betterhalf-recipes";
     tapRoute = "kitchen";
   } else if (responseId) {
     const { data: resp } = await admin

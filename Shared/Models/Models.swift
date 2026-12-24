@@ -228,7 +228,18 @@ struct CardMeta: Codable, Hashable {
     var signupKind: String?
     var eventDate: String?
     var eventTime: String?
+    // Trip updates (flights, lodging, reservations on an event)
+    var tripItemId: UUID?
+    var tripKind: String?
+    var itemTitle: String?
+    var action: String?
+    var tripItems: [TripCardItem]?
 
+    struct TripCardItem: Codable, Hashable {
+        let id: String?
+        let kind: String?
+        let title: String?
+    }
     struct Result: Codable, Hashable {
         let name: String
         let answer: String
@@ -244,6 +255,7 @@ struct CardMeta: Codable, Hashable {
         case scoreA = "score_a", scoreB = "score_b", result, winner, count
         case recipeId = "recipe_id", category, photoPath = "photo_path"
         case signupId = "signup_id", signupKind = "signup_kind", eventDate = "event_date", eventTime = "event_time"
+        case tripItemId = "trip_item_id", tripKind = "trip_kind", itemTitle = "item_title", action, tripItems = "trip_items"
     }
 }
 

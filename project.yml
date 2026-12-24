@@ -66,19 +66,19 @@ targets:
           CODE_SIGN_ENTITLEMENTS: Apps/JusticeLeague/JusticeLeague-Release.entitlements
 
   # The wives' app. Same shared code (Shared/), its own brand, features, assets,
-  # bundle ID and Supabase project (Apps/Hearth/).
-  Hearth:
+  # bundle ID and Supabase project (Apps/BetterHalf/).
+  BetterHalf:
     type: application
     platform: iOS
     deploymentTarget: "17.0"
     sources:
       - path: Shared
-      - path: Apps/Hearth
+      - path: Apps/BetterHalf
     dependencies:
       - package: Supabase
         product: Supabase
     info:
-      path: Apps/Hearth/Info.plist
+      path: Apps/BetterHalf/Info.plist
       properties:
         CFBundleDisplayName: Better Half
         CFBundleShortVersionString: "1.0"
@@ -100,8 +100,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.justiceleagueok.betterhalf
-        PRODUCT_NAME: Hearth
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) HEARTH
+        PRODUCT_NAME: BetterHalf
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) BETTER_HALF
         DEVELOPMENT_TEAM: GGNKVT76DF
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: NO
@@ -112,6 +112,6 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
       configs:
         Debug:
-          CODE_SIGN_ENTITLEMENTS: Apps/Hearth/Hearth.entitlements
+          CODE_SIGN_ENTITLEMENTS: Apps/BetterHalf/BetterHalf.entitlements
         Release:
-          CODE_SIGN_ENTITLEMENTS: Apps/Hearth/Hearth-Release.entitlements
+          CODE_SIGN_ENTITLEMENTS: Apps/BetterHalf/BetterHalf-Release.entitlements

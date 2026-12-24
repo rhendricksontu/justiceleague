@@ -109,6 +109,7 @@ struct KitchenView: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(Theme.textDim)
             TextField("Search recipes or ingredients", text: $model.query)
+                .submitLabel(.search)
                 .font(Theme.label(16, weight: .regular))
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
             if !model.query.isEmpty {
@@ -355,6 +356,10 @@ struct RecipeEditorSheet: View {
     @State private var working = false
     @State private var confirmDelete = false
     @State private var errorText: String?
+    // Form flow: up/down through the text fields, Done closes the keyboard.
+    enum Field: Hashable { case title, link, ingredients, instructions }
+    @FocusState private var focus: Field?
+    private let fieldOrder: [Field] = [.title, .link, .ingredients, .instructions]
 
     init(recipe: Recipe?, defaultCategory: RecipeCategory?,
          onSaved: @escaping () -> Void, onDeleted: @escaping () -> Void = {}) {
@@ -375,10 +380,11 @@ struct RecipeEditorSheet: View {
                         fieldLabel("RECIPE NAME")
                         TextField("Grandma's banana bread", text: $title)
                             .textInputAutocapitalization(.words).modifier(RecipeField())
+                            .formField(Field.title, focus: $focus, order: fieldOrder)
 
                         fieldLabel("CATEGORY")
                         Menu {
-                            Picker("Category", selection: $category) {
+                            Picker("Category", selection: Binding(get: { category }, set: { category = $0; FormHaptics.pick() })) {
                                 ForEach(RecipeCategory.allCases) { c in
                                     Label(c.title, systemImage: c.icon).tag(c)
                                 }
@@ -399,14 +405,17 @@ struct RecipeEditorSheet: View {
                         TextField("Paste a link from a recipe site", text: $link)
                             .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                             .modifier(RecipeField())
+                            .formField(Field.link, focus: $focus, order: fieldOrder)
 
                         fieldLabel("INGREDIENTS")
                         TextEditor(text: $ingredients)
                             .frame(minHeight: 140).scrollContentBackground(.hidden).modifier(RecipeField())
+                            .focused($focus, equals: .ingredients).id(Field.ingredients)
 
                         fieldLabel("DIRECTIONS")
                         TextEditor(text: $instructions)
                             .frame(minHeight: 180).scrollContentBackground(.hidden).modifier(RecipeField())
+                            .focused($focus, equals: .instructions).id(Field.instructions)
 
                         if let errorText {
                             Text(errorText).font(Theme.label(14)).foregroundStyle(Theme.warning)
@@ -434,6 +443,12 @@ struct RecipeEditorSheet: View {
                 ToolbarItem(placement: .principal) {
                     StencilTitle(recipe == nil ? "Add Recipe" : "Edit Recipe", size: 20)
                 }
+            }
+            .formKeyboardBar($focus, order: fieldOrder)
+            .task {   // A new recipe starts with the keyboard on its name.
+                guard recipe == nil else { return }
+                try? await Task.sleep(for: .milliseconds(450))
+                focus = .title
             }
             .onChange(of: photoItem) { _, item in
                 guard let item else { return }

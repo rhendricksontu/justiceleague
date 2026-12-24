@@ -123,10 +123,13 @@ Answer "Yes, we collect data," then declare:
 | Name (Contact Info) | Yes | App Functionality | Yes | No |
 | Photos or Videos (User Content) | Yes | App Functionality | Yes | No |
 | Audio Data (User Content) | Yes | App Functionality | Yes | No |
-| Other User Content (messages, files) | Yes | App Functionality | Yes | No |
+| Other User Content (messages, files, trip details, packing lists) | Yes | App Functionality | Yes | No |
 | Device ID / Push token | Yes | App Functionality | Yes | No |
 
-Bible reading progress counts as Other User Content. These match the app's
+Bible reading progress and trip details (flights, lodging, reservations,
+confirmation and phone numbers, attachments, shared costs) count as Other User
+Content. Trip costs are amounts members type in to split; no payment card or
+bank data is collected, so Financial Info stays undeclared. These match the app's
 privacy manifest (JusticeLeague/PrivacyInfo.xcprivacy); keep the two in sync.
 
 - **Tracking:** No.

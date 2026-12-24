@@ -301,6 +301,9 @@ enum GroupService {
     }
 
     static func deleteEvent(id: UUID) async throws {
+        // Attachment files live in storage, which a row delete doesn't reach. Remove
+        // them first; the rows themselves go with the event.
+        await TripService.removeAllFiles(event: id)
         try await db.from("events").delete().eq("id", value: id).execute()
     }
 

@@ -931,6 +931,11 @@ struct CreateMatchupView: View {
     @State private var lockAt = Date().addingTimeInterval(3600)
     @State private var working = false
     @State private var errorText: String?
+    // Form flow: keyboard focus and the open inline picker.
+    enum Field: Hashable { case sideA, sideB, points }
+    @FocusState private var focus: Field?
+    @State private var openPicker: String?
+    private var fieldOrder: [Field] { fav == .pk ? [.sideA, .sideB] : [.sideA, .sideB, .points] }
 
     private var validPoints: Double? {
         if fav == .pk { return 0 }
@@ -960,21 +965,18 @@ struct CreateMatchupView: View {
         NavigationStack {
             ZStack {
                 Theme.background.ignoresSafeArea()
+                ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 16) {
                         FieldPanel {
                             VStack(alignment: .leading, spacing: 14) {
-                                fieldLabel("GAME DATE")
-                                DatePicker("", selection: gameDate, in: Date()..., displayedComponents: .date)
-                                    .datePickerStyle(.compact).labelsHidden().tint(Theme.accent)
-                                fieldLabel("LOCKS AT")
-                                DatePicker("", selection: $lockAt, displayedComponents: .hourAndMinute)
-                                    .datePickerStyle(.compact).labelsHidden().tint(Theme.accent)
+                                FormDateRow(title: "Game Date", date: gameDate, from: Date(), id: "game", open: $openPicker)
+                                FormTimeRow(title: "Locks At", time: $lockAt, id: "lock", open: $openPicker)
                                 fieldLabel("SPORT")
                                 ScrollView(.horizontal, showsIndicators: false) {
                                     HStack(spacing: 8) {
                                         ForEach(Sport.allCases) { s in
-                                            Button { sport = s } label: {
+                                            Button { sport = s; FormHaptics.pick() } label: {
                                                 Text(s.label)
                                                     .font(Theme.label(13, weight: .bold)).tracking(0.5)
                                                     .foregroundStyle(sport == s ? .white : Theme.textDim)
@@ -989,8 +991,12 @@ struct CreateMatchupView: View {
 
                                 fieldLabel(neutral ? "FIRST TEAM" : "AWAY TEAM")
                                 inputField($sideA)
+                                    .textInputAutocapitalization(.words)
+                                    .formField(Field.sideA, focus: $focus, order: fieldOrder)
                                 fieldLabel(neutral ? "SECOND TEAM" : "HOME TEAM")
                                 inputField($sideB)
+                                    .textInputAutocapitalization(.words)
+                                    .formField(Field.sideB, focus: $focus, order: fieldOrder)
 
                                 Toggle("Neutral Site", isOn: $neutral).tint(Theme.accent)
                                     .font(Theme.label(15)).foregroundStyle(Theme.textPrimary)
@@ -1001,8 +1007,14 @@ struct CreateMatchupView: View {
                                 Picker("Favorite", selection: $fav) {
                                     ForEach(Fav.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                                 }.pickerStyle(.segmented)
+                                .onChange(of: fav) { _, f in
+                                    if f != .pk && points.isEmpty {
+                                        Task { try? await Task.sleep(for: .milliseconds(120)); focus = .points }
+                                    }
+                                }
                                 if fav != .pk {
                                     inputField($points, keyboard: .decimalPad)
+                                        .formField(Field.points, focus: $focus, order: fieldOrder)
                                         .onChange(of: points) { _, v in
                                             points = v.filter { "0123456789.".contains($0) }
                                         }
@@ -1025,7 +1037,10 @@ struct CreateMatchupView: View {
                     }
                     .padding(20)
                 }
-                .scrollDismissesKeyboard(.immediately)
+                .scrollDismissesKeyboard(.interactively)
+                .formRevealsPickers(openPicker, proxy: proxy)
+                .formClosesPickerOnFocus(focus, open: $openPicker)
+                }
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1041,6 +1056,7 @@ struct CreateMatchupView: View {
                     .accessibilityLabel("Cancel")
                 }
             }
+            .formKeyboardBar($focus, order: fieldOrder)
             .dismissKeyboardOnTap()
             .onAppear(perform: prefill)
         }
@@ -1100,6 +1116,9 @@ struct ResolveMatchupView: View {
     @State private var scoreB = ""
     @State private var working = false
     @State private var errorText: String?
+    enum Field: Hashable { case a, b }
+    @FocusState private var focus: Field?
+    private let fieldOrder: [Field] = [.a, .b]
 
     private var canSubmit: Bool { Int(scoreA) != nil && Int(scoreB) != nil }
 
@@ -1129,8 +1148,10 @@ struct ResolveMatchupView: View {
                                 }
                                 fieldLabel(matchup.sideA.uppercased())
                                 inputField($scoreA, keyboard: .numberPad)
+                                    .formField(Field.a, focus: $focus, order: fieldOrder)
                                 fieldLabel(matchup.sideB.uppercased())
                                 inputField($scoreB, keyboard: .numberPad)
+                                    .formField(Field.b, focus: $focus, order: fieldOrder)
                                 if let a = Int(scoreA), let b = Int(scoreB) {
                                     Text(preview(a: a, b: b))
                                         .font(Theme.label(13, weight: .bold)).foregroundStyle(Theme.win)
@@ -1163,7 +1184,7 @@ struct ResolveMatchupView: View {
                     }
                     .padding(20)
                 }
-                .scrollDismissesKeyboard(.immediately)
+                .scrollDismissesKeyboard(.interactively)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1175,10 +1196,16 @@ struct ResolveMatchupView: View {
                     .accessibilityLabel("Cancel")
                 }
             }
+            .formKeyboardBar($focus, order: fieldOrder)
             .dismissKeyboardOnTap()
             .onAppear {
                 if let a = matchup.scoreA { scoreA = "\(a)" }
                 if let b = matchup.scoreB { scoreB = "\(b)" }
+            }
+            .task {   // Unscored games open with the keyboard on the first score.
+                guard matchup.scoreA == nil else { return }
+                try? await Task.sleep(for: .milliseconds(450))
+                focus = .a
             }
         }
     }

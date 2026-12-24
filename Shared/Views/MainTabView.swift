@@ -198,6 +198,12 @@ struct MainTabView: View {
     // Map a tapped-push route to its tab, then consume it.
     private func applyPushRoute(_ route: String?) {
         guard let route else { return }
+        // "ops:<event id>" opens that event (trip updates).
+        if route.hasPrefix("ops:"), let id = UUID(uuidString: String(route.dropFirst(4))) {
+            selection = 5; pendingOpsEvent = id
+            pushRouter.pendingRoute = nil
+            return
+        }
         switch route {
         #if JUSTICE_LEAGUE
         case "mwr":      selection = 6
@@ -449,6 +455,7 @@ struct EditProfileView: View {
     @State private var working = false
     @State private var errorText: String?
     @State private var showAvatar = false
+    @FocusState private var focus: MemberField?
 
     var body: some View {
         NavigationStack {
@@ -460,8 +467,12 @@ struct EditProfileView: View {
                             VStack(alignment: .leading, spacing: 12) {
                                 fieldLabel("NAME")
                                 inputField($name)
+                                    .textContentType(.name).textInputAutocapitalization(.words)
+                                    .formField(MemberField.name, focus: $focus, order: MemberField.order)
                                 fieldLabel("PHONE")
                                 inputField($phoneText, keyboard: .phonePad)
+                                    .textContentType(.telephoneNumber)
+                                    .formField(MemberField.phone, focus: $focus, order: MemberField.order)
                                     .onChange(of: phoneText) { _, v in
                                         let f = PhoneUtil.format(v); if f != v { phoneText = f }
                                     }
@@ -509,12 +520,13 @@ struct EditProfileView: View {
                     }
                     .padding(20)
                 }
-                .scrollDismissesKeyboard(.immediately)
+                .scrollDismissesKeyboard(.interactively)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) { StencilTitle("Edit Profile", size: 20) }
             }
+            .formKeyboardBar($focus, order: MemberField.order)
             .dismissKeyboardOnTap()
             .onAppear {
                 if let m = app.currentMember {

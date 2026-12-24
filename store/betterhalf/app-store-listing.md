@@ -79,7 +79,7 @@ Leave blank.
 - **Copyright:** `2026 Ryan Hendrickson`
 
 ### Screenshots
-6.9" iPhone screenshots (1320 x 2868) are in `store/hearth/screenshots/`.
+6.9" iPhone screenshots (1320 x 2868) are in `store/betterhalf/screenshots/`.
 Upload them in numbered order.
 
 ---
@@ -120,11 +120,14 @@ Answer "Yes, we collect data," then declare:
 | Name (Contact Info) | Yes | App Functionality | Yes | No |
 | Photos or Videos (User Content) | Yes | App Functionality | Yes | No |
 | Audio Data (User Content) | Yes | App Functionality | Yes | No |
-| Other User Content (prayer requests, recipes, sign-ups, messages, files) | Yes | App Functionality | Yes | No |
+| Other User Content (prayer requests, recipes, sign-ups, trip details, messages, files) | Yes | App Functionality | Yes | No |
 | Device ID / Push token | Yes | App Functionality | Yes | No |
 
-Bible reading progress counts as Other User Content. These should match the
-app's privacy manifest (Apps/Hearth/PrivacyInfo.xcprivacy).
+Bible reading progress and trip details (flights, lodging, reservations,
+confirmation and phone numbers, attachments, shared costs) count as Other User
+Content. Trip costs are amounts members type in to split; no payment card or
+bank data is collected, so Financial Info stays undeclared. These should match the
+app's privacy manifest (Apps/BetterHalf/PrivacyInfo.xcprivacy).
 
 - **Tracking:** No.
 - **Third-party advertising / analytics:** No.

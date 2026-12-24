@@ -291,6 +291,7 @@ struct PostQuestionForm: View {
 
                 fieldLabel("CORRECT ANSWER (only you see this)")
                 TextField("", text: $answer)
+                    .submitLabel(.done)
                     .padding(10).background(Theme.surfaceHi)
                     .foregroundStyle(Theme.textPrimary)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -465,6 +466,7 @@ struct AnswerForm: View {
                 Text("No one sees your answer until the trivia master reveals.")
                     .font(Theme.label(13, weight: .regular)).foregroundStyle(.black)
                 TextField("", text: $answer)
+                    .submitLabel(.done)
                     .padding(12).background(Theme.surfaceHi)
                     .foregroundStyle(Theme.textPrimary)
                     .font(Theme.label(18, weight: .medium))
@@ -502,6 +504,7 @@ struct AnsweredPanel: View {
     @State private var editing = false
     @State private var draft = ""
     @State private var working = false
+    @FocusState private var draftFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -510,6 +513,8 @@ struct AnsweredPanel: View {
                     StencilTitle("ANSWER LOCKED IN", size: 16, solid: true)
                     if editing {
                         TextField("", text: $draft)
+                            .focused($draftFocused)
+                            .submitLabel(.done)
                             .padding(12).background(Theme.surfaceHi)
                             .foregroundStyle(Theme.textPrimary)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -529,7 +534,10 @@ struct AnsweredPanel: View {
                         Text(answer).font(Theme.label(19, weight: .semibold)).foregroundStyle(Theme.textPrimary)
                         Text("Waiting for the trivia master to reveal. You can still change it until then.")
                             .font(Theme.label(13, weight: .regular)).foregroundStyle(.black)
-                        Button("EDIT ANSWER") { draft = answer; editing = true }
+                        Button("EDIT ANSWER") {
+                            draft = answer; editing = true
+                            Task { try? await Task.sleep(for: .milliseconds(80)); draftFocused = true }
+                        }
                             .buttonStyle(ActionButtonStyle())
                     }
                 }
@@ -622,6 +630,7 @@ struct EditQuestionView: View {
                                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line))
                                 fieldLabel("CORRECT ANSWER")
                                 inputField($answer)
+                                    .submitLabel(.done)
                             }
                         }
                         if let e = model.errorText {
@@ -645,7 +654,7 @@ struct EditQuestionView: View {
                     }
                     .padding(20)
                 }
-                .scrollDismissesKeyboard(.immediately)
+                .scrollDismissesKeyboard(.interactively)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .principal) { StencilTitle("Edit Trivia", size: 20) } }
