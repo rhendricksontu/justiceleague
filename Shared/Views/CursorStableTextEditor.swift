@@ -11,6 +11,7 @@ struct CursorStableTextEditor: UIViewRepresentable {
     @Binding var text: String
     var size: CGFloat = 17
     var weight: Font.Weight = .semibold
+    var doneBar: Bool = true      // a Done button above the keyboard to close it
 
     func makeUIView(context: Context) -> UITextView {
         let tv = UITextView()
@@ -22,6 +23,15 @@ struct CursorStableTextEditor: UIViewRepresentable {
         tv.textContainerInset = .zero
         tv.textContainer.lineFragmentPadding = 0
         tv.text = text
+        if doneBar {
+            let bar = UIToolbar()
+            bar.items = [UIBarButtonItem(systemItem: .flexibleSpace),
+                         UIBarButtonItem(title: "Done", style: .done, target: tv,
+                                         action: #selector(UIResponder.resignFirstResponder))]
+            bar.tintColor = UIColor(Theme.accent)
+            bar.sizeToFit()
+            tv.inputAccessoryView = bar
+        }
         return tv
     }
 
@@ -40,10 +50,13 @@ struct CursorStableTextEditor: UIViewRepresentable {
         func textViewDidChange(_ textView: UITextView) { parent.text = textView.text }
     }
 
-    // Match Theme.label: rounded system font at the requested size/weight.
+    // Match Theme.label: the system font at the requested size/weight (rounded in
+    // Justice League, the default design in Better Half).
     private var font: UIFont {
         let base = UIFont.systemFont(ofSize: size, weight: uiWeight)
+        #if JUSTICE_LEAGUE
         if let d = base.fontDescriptor.withDesign(.rounded) { return UIFont(descriptor: d, size: size) }
+        #endif
         return base
     }
     private var uiWeight: UIFont.Weight {

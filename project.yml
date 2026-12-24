@@ -82,7 +82,7 @@ targets:
       properties:
         CFBundleDisplayName: Better Half
         CFBundleShortVersionString: "1.0"
-        CFBundleVersion: "1"
+        CFBundleVersion: "2"
         UILaunchScreen:
           UIColorName: LaunchBackground
         NSCameraUsageDescription: Take photos to share with the group.

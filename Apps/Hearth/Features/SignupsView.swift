@@ -477,6 +477,11 @@ struct SignupEditorSheet: View {
     @State private var eventId: UUID?
     @State private var eventTitle: String?
     @State private var calendarEvents: [CalEvent] = []
+    @State private var addToCalendar: Bool      // create a calendar event for it on save
+    // Form flow: which text field has the keyboard, and which inline picker is open.
+    enum Field: Hashable { case title, location, slot(UUID), item(UUID) }
+    @FocusState private var focus: Field?
+    @State private var openPicker: String?
     @State private var working = false
     @State private var confirmDelete = false
     @State private var confirmDrop: Int?        // sign-ups that saving would remove
@@ -528,6 +533,7 @@ struct SignupEditorSheet: View {
         let k = sheet?.kind ?? (linkTo != nil ? .event : initialKind)
         _eventId = State(initialValue: sheet?.eventId ?? linkTo?.event.id)
         _eventTitle = State(initialValue: sheet?.calendarEvent?.title ?? linkTo?.event.title)
+        _addToCalendar = State(initialValue: sheet == nil && linkTo == nil)
         let today = SignupDate.startOfToday
         _kind = State(initialValue: k)
         _title = State(initialValue: sheet?.title ?? "")
@@ -635,27 +641,92 @@ struct SignupEditorSheet: View {
         }
     }
 
-    @ViewBuilder private var calendarField: some View {
-        fieldLabel("CALENDAR EVENT (OPTIONAL)")
-        Menu {
-            Button("None") { link(nil) }
-            ForEach(linkableEvents) { ev in
-                Button(eventChoiceLabel(ev)) { link(ev) }
+    // A calendar day and time (in the group's time zone) from a "yyyy-MM-dd" key and minutes.
+    private func calendarDate(_ key: String, _ minutes: Int) -> Date? {
+        guard let d = SignupDate.parse(key) else { return nil }
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: d)
+        return CalFmt.central.date(from: DateComponents(year: c.year, month: c.month, day: c.day,
+                                                        hour: minutes / 60, minute: minutes % 60))
+    }
+
+    // What "Add to the calendar" would create: the event's day and time, or a meal
+    // train / time slots sheet's first day through its last, using the spots' times
+    // (dinnertime for untimed meals). Nil until there's a day (and, for an event, a time).
+    private var calendarRange: (start: Date, end: Date)? {
+        let mins = { (d: Date) in SignupTime.minutes(SignupTime.key(d)) ?? 0 }
+        let first: String, last: String
+        var startM: Int, endM: Int
+        if kind == .event {
+            guard hasDate, hasTime else { return nil }
+            first = SignupDate.key(eventDate); last = first
+            startM = mins(eventStart)
+            endM = hasEnd && mins(eventEnd) > startM ? mins(eventEnd) : min(startM + 120, 23 * 60 + 59)
+        } else {
+            let keys = dayKeys.sorted()
+            guard let f = keys.first, let l = keys.last else { return nil }
+            first = f; last = l
+            let timed = repeating.wrappedValue.filter { $0.hasTime || kind == .shifts }
+            if timed.isEmpty {
+                startM = 17 * 60; endM = 19 * 60
+            } else {
+                startM = timed.map { mins($0.start) }.min() ?? 9 * 60
+                endM = timed.map { max(mins($0.end), mins($0.start) + 60) }.max() ?? startM + 60
             }
-        } label: {
-            HStack {
-                Image(systemName: "calendar").foregroundStyle(Theme.accent)
-                Text(eventTitle ?? "Not linked")
-                    .font(Theme.label(16)).foregroundStyle(eventTitle == nil ? Theme.textDim : Theme.ink)
-                    .lineLimit(1)
-                Spacer()
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.textDim)
+            endM = min(endM, 23 * 60 + 59)
+        }
+        if first == last, endM <= startM { endM = min(startM + 60, 23 * 60 + 59) }
+        guard let s = calendarDate(first, startM), let e = calendarDate(last, endM), e > s else { return nil }
+        return (s, e)
+    }
+
+    private var calendarSummary: String {
+        guard let r = calendarRange else {
+            return kind == .event ? "Set a day and time to add it to the calendar." : "Pick the days to add it to the calendar."
+        }
+        if CalFmt.central.isDate(r.start, inSameDayAs: r.end) {
+            return "Adds \(CalFmt.shortDate(r.start)), \(CalFmt.time(r.start)) to \(CalFmt.time(r.end)) to the calendar."
+        }
+        return "Adds \(CalFmt.shortDate(r.start)), \(CalFmt.time(r.start)) to \(CalFmt.shortDate(r.end)), \(CalFmt.time(r.end)) to the calendar."
+    }
+
+    @ViewBuilder private var calendarField: some View {
+        fieldLabel("CALENDAR")
+        if eventId == nil {
+            VStack(alignment: .leading, spacing: 6) {
+                Toggle(isOn: $addToCalendar.animation()) {
+                    Text("Add to the calendar").font(Theme.label(16)).foregroundStyle(Theme.ink)
+                }
+                .tint(Theme.accent)
+                if addToCalendar {
+                    Text(calendarSummary).font(Theme.label(13))
+                        .foregroundStyle(calendarRange == nil ? Theme.warning : Theme.textDim)
+                }
             }
             .modifier(SignupField())
         }
-        Text("Link it to an event on the calendar so each one shows the other.")
-            .font(Theme.label(13)).foregroundStyle(Theme.textDim)
+        if eventId != nil || !addToCalendar {
+            Menu {
+                Button("None") { link(nil) }
+                ForEach(linkableEvents) { ev in
+                    Button(eventChoiceLabel(ev)) { link(ev) }
+                }
+            } label: {
+                HStack {
+                    Image(systemName: "calendar").foregroundStyle(Theme.accent)
+                    Text(eventTitle ?? "Or link an event already on the calendar")
+                        .font(Theme.label(16)).foregroundStyle(eventTitle == nil ? Theme.textDim : Theme.ink)
+                        .lineLimit(1)
+                    Spacer()
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.textDim)
+                }
+                .modifier(SignupField())
+            }
+            if eventId != nil {
+                Text("Linked, so the sign-up and the event each show the other.")
+                    .font(Theme.label(13)).foregroundStyle(Theme.textDim)
+            }
+        }
     }
 
     var body: some View {
@@ -674,21 +745,26 @@ struct SignupEditorSheet: View {
 
                         fieldLabel("TITLE")
                         TextField(titlePlaceholder, text: $title)
-                            .textInputAutocapitalization(.words).modifier(SignupField())
+                            .textInputAutocapitalization(.words)
+                            .formField(Field.title, focus: $focus, order: fieldOrder)
+                            .modifier(SignupField())
 
                         fieldLabel("DETAILS (OPTIONAL)")
-                        TextEditor(text: $details)
-                            .frame(minHeight: 100).scrollContentBackground(.hidden).modifier(SignupField())
+                        CursorStableTextEditor(text: $details, size: 16, weight: .regular)
+                            .frame(minHeight: 100).modifier(SignupField())
                             .overlay(alignment: .topLeading) {
                                 if details.isEmpty {
                                     Text(detailsPlaceholder).font(Theme.label(16, weight: .regular))
                                         .foregroundStyle(Theme.textDim.opacity(0.7))
-                                        .padding(.horizontal, 17).padding(.vertical, 20).allowsHitTesting(false)
+                                        .padding(14).allowsHitTesting(false)
                                 }
                             }
 
                         fieldLabel(kind == .mealTrain ? "DROP-OFF ADDRESS (OPTIONAL)" : "LOCATION (OPTIONAL)")
                         TextField(kind == .mealTrain ? "Where meals should go" : "Where it is", text: $location)
+                            .textContentType(.fullStreetAddress)
+                            .autocorrectionDisabled()
+                            .formField(Field.location, focus: $focus, order: fieldOrder)
                             .modifier(SignupField())
 
                         calendarField
@@ -722,12 +798,22 @@ struct SignupEditorSheet: View {
                     Color.clear.frame(height: 1).id("bottom")
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .formRevealsPickers(openPicker, proxy: proxy)
+                .formClosesPickerOnFocus(focus, open: $openPicker)
                 .task { calendarEvents = (try? await GroupService.events()) ?? [] }
+                .task {   // A new sign-up starts with the keyboard on the title.
+                    guard sheet == nil, title.isEmpty else { return }
+                    try? await Task.sleep(for: .milliseconds(450))
+                    focus = .title
+                }
                 #if DEBUG
                 .task {   // Dev shortcut: EDITOR_SCROLL=1 (or "multi") shows the lower half of the form.
                     if let v = ProcessInfo.processInfo.environment["EDITOR_SCROLL"] {
                         if v == "multi" { multiDay = true; weekdays = [2, 3, 4, 5, 6]; mealSlots[0].hasTime = true }
                         try? await Task.sleep(for: .milliseconds(600)); proxy.scrollTo("bottom", anchor: .bottom)
+                    }
+                    if let id = ProcessInfo.processInfo.environment["FORM_PICKER"] {   // opens that inline picker
+                        try? await Task.sleep(for: .milliseconds(900)); focus = nil; openPicker = id
                     }
                 }
                 #endif
@@ -739,6 +825,7 @@ struct SignupEditorSheet: View {
                     StencilTitle(sheet == nil ? "New Sign-Up" : "Edit Sign-Up", size: 20)
                 }
             }
+            .formKeyboardBar($focus, order: fieldOrder)
             .alert("Delete this sign-up?", isPresented: $confirmDelete) {
                 Button("Delete", role: .destructive) { delete() }
                 Button("Cancel", role: .cancel) {}
@@ -781,25 +868,23 @@ struct SignupEditorSheet: View {
 
     @ViewBuilder private var dayFields: some View {
         fieldLabel("WHICH DAYS")
-        Picker("Days", selection: $multiDay.animation()) {
+        Picker("Days", selection: $multiDay.animation(.snappy(duration: 0.25))) {
             Text("One Day").tag(false)
             Text("Several Days").tag(true)
         }
         .pickerStyle(.segmented)
         if multiDay {
             VStack(spacing: 10) {
-                DatePicker("From", selection: $fromDay, displayedComponents: .date)
+                FormDateRow(title: "From", date: $fromDay, id: "from", open: $openPicker)
                 Divider().overlay(Theme.line)
-                DatePicker("To", selection: $toDay, in: fromDay..., displayedComponents: .date)
+                FormDateRow(title: "To", date: $toDay, from: fromDay, id: "to", open: $openPicker)
             }
-            .font(Theme.label(16)).tint(Theme.accent)
             .modifier(SignupField())
             .onChange(of: fromDay) { _, f in if toDay < f { toDay = f } }
             weekdayChips
             Text(dayCountLine).font(Theme.label(13)).foregroundStyle(dayKeys.count > Self.maxDays ? Theme.warning : Theme.textDim)
         } else {
-            DatePicker("Date", selection: $day, displayedComponents: .date)
-                .font(Theme.label(16)).tint(Theme.accent)
+            FormDateRow(title: "Date", date: $day, id: "day", open: $openPicker)
                 .modifier(SignupField())
         }
     }
@@ -863,6 +948,7 @@ struct SignupEditorSheet: View {
                 HStack {
                     TextField(kind == .mealTrain ? "Dinner" : "What it's for (optional)", text: $slot.label)
                         .textInputAutocapitalization(.words)
+                        .formField(Field.slot(slot.id), focus: $focus, order: fieldOrder)
                     if repeating.wrappedValue.count > 1 {
                         Button { repeating.wrappedValue.removeAll { $0.id == slot.id } } label: {
                             Image(systemName: "minus.circle.fill").foregroundStyle(Theme.warning)
@@ -872,14 +958,14 @@ struct SignupEditorSheet: View {
                 }
                 Divider().overlay(Theme.line)
                 if kind == .mealTrain {
-                    Toggle(isOn: $slot.hasTime.animation()) {
+                    Toggle(isOn: $slot.hasTime.animation(.snappy(duration: 0.25))) {
                         Text("Set a time").font(Theme.label(15)).foregroundStyle(Theme.ink)
                     }
                     .tint(Theme.accent)
                 }
                 if slot.hasTime || kind == .shifts {
-                    DatePicker("Starts", selection: $slot.start, displayedComponents: .hourAndMinute)
-                    DatePicker("Ends", selection: $slot.end, displayedComponents: .hourAndMinute)
+                    FormTimeRow(title: "Starts", time: $slot.start, id: "\(slot.id).start", open: $openPicker)
+                    FormTimeRow(title: "Ends", time: $slot.end, id: "\(slot.id).end", open: $openPicker)
                 }
                 Stepper(value: $slot.capacity, in: max(1, slot.maxClaimed)...50) {
                     Text(spotsText(slot.capacity, perDay: true)).font(Theme.label(15)).foregroundStyle(Theme.ink)
@@ -889,12 +975,14 @@ struct SignupEditorSheet: View {
             .modifier(SignupField())
         }
         Button {
-            if kind == .mealTrain {
-                mealSlots.append(SlotDraft(label: "", hasTime: false, start: SignupTime.date(nil, default: 12 * 60),
-                                           end: SignupTime.date(nil, default: 13 * 60), capacity: 1))
-            } else {
-                shiftSlots.append(Self.defaultShift(after: shiftSlots.last))
+            let new = kind == .mealTrain
+                ? SlotDraft(label: "", hasTime: false, start: SignupTime.date(nil, default: 12 * 60),
+                            end: SignupTime.date(nil, default: 13 * 60), capacity: 1)
+                : Self.defaultShift(after: shiftSlots.last)
+            withAnimation(.snappy(duration: 0.25)) {
+                if kind == .mealTrain { mealSlots.append(new) } else { shiftSlots.append(new) }
             }
+            focusSoon(.slot(new.id))
         } label: {
             Label(kind == .mealTrain ? "Add Another Meal" : "Add a Time Slot", systemImage: "plus.circle.fill")
                 .font(Theme.label(15, weight: .semibold)).foregroundStyle(Theme.accent)
@@ -916,22 +1004,22 @@ struct SignupEditorSheet: View {
     @ViewBuilder private var eventFields: some View {
         fieldLabel("WHEN")
         VStack(alignment: .leading, spacing: 10) {
-            Toggle(isOn: $hasDate.animation()) {
+            Toggle(isOn: $hasDate.animation(.snappy(duration: 0.25))) {
                 Text("Happens on a set day").font(Theme.label(16)).foregroundStyle(Theme.ink)
             }
             if hasDate {
-                DatePicker("Date", selection: $eventDate, displayedComponents: .date)
+                FormDateRow(title: "Date", date: $eventDate, id: "eventDate", open: $openPicker)
                 Divider().overlay(Theme.line)
-                Toggle(isOn: $hasTime.animation()) {
+                Toggle(isOn: $hasTime.animation(.snappy(duration: 0.25))) {
                     Text("Set a time").font(Theme.label(16)).foregroundStyle(Theme.ink)
                 }
                 if hasTime {
-                    DatePicker("Starts", selection: $eventStart, displayedComponents: .hourAndMinute)
-                    Toggle(isOn: $hasEnd.animation()) {
+                    FormTimeRow(title: "Starts", time: $eventStart, id: "eventStart", open: $openPicker)
+                    Toggle(isOn: $hasEnd.animation(.snappy(duration: 0.25))) {
                         Text("Set an end time").font(Theme.label(16)).foregroundStyle(Theme.ink)
                     }
                     if hasEnd {
-                        DatePicker("Ends", selection: $eventEnd, displayedComponents: .hourAndMinute)
+                        FormTimeRow(title: "Ends", time: $eventEnd, id: "eventEnd", open: $openPicker)
                     }
                 }
             }
@@ -949,6 +1037,7 @@ struct SignupEditorSheet: View {
                 HStack {
                     TextField("Desserts, set-up crew, paper plates", text: $item.label)
                         .textInputAutocapitalization(.sentences)
+                        .formField(Field.item(item.id), focus: $focus, order: fieldOrder)
                     if items.count > 1 {
                         Button { items.removeAll { $0.id == item.id } } label: {
                             Image(systemName: "minus.circle.fill").foregroundStyle(Theme.warning)
@@ -964,10 +1053,30 @@ struct SignupEditorSheet: View {
             .modifier(SignupField())
         }
         Button {
-            items.append(ItemDraft(label: "", capacity: 1, claimed: 0))
+            let new = ItemDraft(label: "", capacity: 1, claimed: 0)
+            withAnimation(.snappy(duration: 0.25)) { items.append(new) }
+            focusSoon(.item(new.id))
         } label: {
             Label("Add Another", systemImage: "plus.circle.fill")
                 .font(Theme.label(15, weight: .semibold)).foregroundStyle(Theme.accent)
+        }
+    }
+
+    // MARK: Form flow
+
+    // The text fields in order, for Next and the keyboard arrows.
+    private var fieldOrder: [Field] {
+        [.title, .location] + (kind.usesDays
+            ? repeating.wrappedValue.map { .slot($0.id) }
+            : items.map { .item($0.id) })
+    }
+
+    // Focus a field that was just added (after it has appeared).
+    private func focusSoon(_ f: Field) {
+        openPicker = nil
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(80))
+            focus = f
         }
     }
 
@@ -1003,6 +1112,7 @@ struct SignupEditorSheet: View {
 
     private var canSave: Bool {
         guard !title.trimmed.isEmpty, !slotInputs.isEmpty else { return false }
+        if eventId == nil, addToCalendar, calendarRange == nil { return false }
         if kind.usesDays { return dayKeys.count <= Self.maxDays && totalSlots <= Self.maxSlots }
         return true
     }
@@ -1030,7 +1140,8 @@ struct SignupEditorSheet: View {
                     eventTime: isEvent && hasDate && hasTime ? start : nil,
                     eventEndTime: isEvent && hasDate && hasTime && hasEnd && end > start ? end : nil,
                     eventId: eventId,
-                    slots: slotInputs)
+                    slots: slotInputs,
+                    calendar: eventId == nil && addToCalendar ? calendarRange : nil)
                 onSaved(); dismiss()
             } catch {
                 errorText = "Couldn't save the sign-up. Try again."; working = false

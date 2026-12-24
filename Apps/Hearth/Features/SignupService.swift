@@ -280,11 +280,13 @@ enum SignupService {
         let p_event_end_time: String?
         let p_event_id: UUID?
         let p_slots: [SlotInput]
+        let p_calendar_start: Date?
+        let p_calendar_end: Date?
 
         // Send nulls explicitly: PostgREST picks the function by argument names.
         enum CodingKeys: String, CodingKey {
             case p_id, p_kind, p_title, p_details, p_location, p_event_date, p_event_time,
-                 p_event_end_time, p_event_id, p_slots
+                 p_event_end_time, p_event_id, p_slots, p_calendar_start, p_calendar_end
         }
         func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
@@ -298,17 +300,20 @@ enum SignupService {
             try c.encode(p_event_end_time, forKey: .p_event_end_time)
             try c.encode(p_event_id, forKey: .p_event_id)
             try c.encode(p_slots, forKey: .p_slots)
+            try c.encode(p_calendar_start, forKey: .p_calendar_start)
+            try c.encode(p_calendar_end, forKey: .p_calendar_end)
         }
     }
 
     @discardableResult
     static func save(id: UUID?, kind: SignupKind, title: String, details: String?, location: String?,
                      eventDate: String?, eventTime: String?, eventEndTime: String?, eventId: UUID?,
-                     slots: [SlotInput]) async throws -> UUID {
+                     slots: [SlotInput], calendar: (start: Date, end: Date)? = nil) async throws -> UUID {
         try await db.rpc("save_signup_sheet", params: SaveParams(
             p_id: id, p_kind: kind.rawValue, p_title: title, p_details: details,
             p_location: location, p_event_date: eventDate, p_event_time: eventTime,
-            p_event_end_time: eventEndTime, p_event_id: eventId, p_slots: slots)).execute().value
+            p_event_end_time: eventEndTime, p_event_id: eventId, p_slots: slots,
+            p_calendar_start: calendar?.start, p_calendar_end: calendar?.end)).execute().value
     }
 
     static func delete(_ sheet: SignupSheet) async throws {

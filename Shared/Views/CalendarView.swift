@@ -467,6 +467,7 @@ struct CalendarView: View {
             #if DEBUG
             .task {   // Dev shortcut: OPEN_EVENT=<uuid> opens that event.
                 if let v = ProcessInfo.processInfo.environment["OPEN_EVENT"], let id = UUID(uuidString: v) { openEvent = id }
+                if ProcessInfo.processInfo.environment["NEW_EVENT"] != nil { showCreate = true }
             }
             #endif
             // A Comms event card asked to open a specific event — present its detail
@@ -1047,46 +1048,57 @@ struct EventEditView: View {
     @State private var until = Date().addingTimeInterval(60 * 86400)
     @State private var working = false
     @State private var errorText: String?
+    // Form flow: which field has the keyboard, and which inline picker is open.
+    enum Field: Hashable { case title, location }
+    @FocusState private var focus: Field?
+    @State private var openPicker: String?
+    private let fieldOrder: [Field] = [.title, .location]
 
     var body: some View {
         NavigationStack {
             ZStack {
                 Theme.background.ignoresSafeArea()
+                ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 16) {
                         FieldPanel {
                             VStack(alignment: .leading, spacing: 12) {
                                 fieldLabel("TITLE")
                                 inputField($title)
+                                    .textInputAutocapitalization(.words)
+                                    .formField(Field.title, focus: $focus, order: fieldOrder)
                                 fieldLabel("LOCATION")
                                 inputField($location)
+                                    .textContentType(.fullStreetAddress)
+                                    .autocorrectionDisabled()
+                                    .formField(Field.location, focus: $focus, order: fieldOrder)
                             }
                         }
                         FieldPanel {
                             VStack(alignment: .leading, spacing: 12) {
-                                DatePicker("Starts", selection: Binding(
+                                FormDateTimeRow(title: "Starts", value: Binding(
                                     get: { start },
                                     set: { newStart in
-                                        // Move the end by the same amount so changing the start's
-                                        // date keeps the event's duration and times intact.
+                                        // Move the end by the same amount so changing the start
+                                        // keeps the event's length intact.
                                         end = end.addingTimeInterval(newStart.timeIntervalSince(start))
                                         start = newStart
                                     }
-                                )).tint(Theme.accent)
-                                    .foregroundStyle(.black).font(Theme.label(15))
-                                DatePicker("Ends", selection: $end, in: start...).tint(Theme.accent)
-                                    .foregroundStyle(.black).font(Theme.label(15))
+                                ), id: "start", open: $openPicker)
+                                FormDateTimeRow(title: "Ends", value: Binding(
+                                    get: { end },
+                                    set: { end = max($0, start) }
+                                ), from: start, id: "end", open: $openPicker)
                                 Divider().overlay(Theme.accentDeep)
                                 Picker("Repeat", selection: $recurrence) {
                                     ForEach(Recurrence.allCases, id: \.self) { Text($0.label).tag($0) }
                                 }
                                 .tint(Theme.accent).font(Theme.label(15))
                                 if recurrence != .none {
-                                    Toggle("End repeat on a date", isOn: $hasUntil).tint(Theme.accent)
-                                        .font(Theme.label(15)).foregroundStyle(.black)
+                                    Toggle("End repeat on a date", isOn: $hasUntil.animation(.snappy(duration: 0.25)))
+                                        .tint(Theme.accent).font(Theme.label(15)).foregroundStyle(.black)
                                     if hasUntil {
-                                        DatePicker("Until", selection: $until, in: start..., displayedComponents: .date)
-                                            .tint(Theme.accent).foregroundStyle(.black).font(Theme.label(15))
+                                        FormDateRow(title: "Until", date: $until, from: start, id: "until", open: $openPicker)
                                     }
                                 }
                             }
@@ -1101,12 +1113,27 @@ struct EventEditView: View {
                     }
                     .padding(20)
                 }
-                .scrollDismissesKeyboard(.immediately)
+                .scrollDismissesKeyboard(.interactively)
+                .formRevealsPickers(openPicker, proxy: proxy)
+                .formClosesPickerOnFocus(focus, open: $openPicker)
+                }
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .principal) { StencilTitle(editing == nil ? "New Event" : "Edit Event", size: 20) } }
-            .dismissKeyboardOnTap()
+            .formKeyboardBar($focus, order: fieldOrder)
             .onAppear(perform: prime)
+            .task {   // A new event starts with the keyboard on the title.
+                guard editing == nil else { return }
+                try? await Task.sleep(for: .milliseconds(450))
+                focus = .title
+            }
+            #if DEBUG
+            .task {   // Dev shortcut: FORM_PICKER=<id> opens that inline picker.
+                if let id = ProcessInfo.processInfo.environment["FORM_PICKER"] {
+                    try? await Task.sleep(for: .milliseconds(700)); focus = nil; openPicker = id
+                }
+            }
+            #endif
         }
     }
 
