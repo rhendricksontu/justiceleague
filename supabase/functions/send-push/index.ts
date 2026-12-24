@@ -73,6 +73,7 @@ Deno.serve(async (req) => {
   let eventId = "";
   let questionId = "";
   let responseId = "";
+  let recipeId = "";
   let championMonth = "";
   let kind = "";
   let evTitle = "";
@@ -83,12 +84,16 @@ Deno.serve(async (req) => {
   let bibleDay = "";
   let biblePassages = "";
   let bibleDate = "";   // "2027-01-01"
+  let pushTitle = "";   // Better Half sign-ups: text written by the database trigger
+  let pushBody = "";
+  let tripEventId = "";  // trip details changed on this event
   try {
     const body = await req.json();
     messageId = String(body?.message_id ?? "");
     eventId = String(body?.event_id ?? "");
     questionId = String(body?.question_id ?? "");
     responseId = String(body?.response_id ?? "");
+    recipeId = String(body?.recipe_id ?? "");
     championMonth = String(body?.champion_month ?? "");
     kind = String(body?.kind ?? "");
     evTitle = String(body?.event_title ?? "");
@@ -99,12 +104,15 @@ Deno.serve(async (req) => {
     bibleDay = String(body?.bible_day ?? "");
     biblePassages = String(body?.passages ?? "");
     bibleDate = String(body?.reading_date ?? "");
+    pushTitle = String(body?.push_title ?? "");
+    pushBody = String(body?.push_body ?? "");
+    tripEventId = String(body?.trip_event_id ?? "");
   } catch {
     return new Response("bad_request", { status: 400 });
   }
   const isBible = kind === "bible_morning" || kind === "bible_nudge";
-  if (!messageId && !eventId && !questionId && !responseId && !championMonth &&
-      kind !== "deleted" && kind !== "pickem_slate" && !isBible) {
+  if (!messageId && !eventId && !questionId && !responseId && !championMonth && !recipeId &&
+      kind !== "deleted" && kind !== "pickem_slate" && !isBible && kind !== "signup" && kind !== "trip") {
     return new Response("no_id", { status: 400 });
   }
 
@@ -180,6 +188,15 @@ Deno.serve(async (req) => {
     preview = evStart ? eventDates(evStart, evEnd || undefined) : "This event was cancelled.";
     threadId = "league-events";          // everyone hears, including the creator
     tapRoute = "ops";
+  } else if (kind === "trip") {
+    // Trip details added or changed on an event (flight, lodging, reservation...).
+    // Text comes from the database trigger; tapping opens that event.
+    if (!pushTitle) return new Response("no_title", { status: 400 });
+    title = pushTitle;
+    preview = pushBody;
+    excludeMember = payloadExclude || null;
+    threadId = "trips";
+    tapRoute = tripEventId ? `ops:${tripEventId}` : "ops";
   } else if (eventId) {
     const { data: ev } = await admin
       .from("events")
@@ -220,6 +237,30 @@ Deno.serve(async (req) => {
     onlyMembers = payloadOnlyMembers ?? [];
     threadId = "league-bible";
     tapRoute = "bible";
+  } else if (kind === "signup") {
+    // Better Half: a new sign-up sheet (to everyone but the organizer), or someone
+    // signing up for / dropping out of a spot (to the organizer only).
+    if (!pushTitle) return new Response("no_title", { status: 400 });
+    title = pushTitle;
+    preview = pushBody;
+    onlyMembers = payloadOnlyMembers;
+    excludeMember = payloadExclude || null;
+    threadId = "betterhalf-signups";
+    tapRoute = "signups";
+  } else if (recipeId) {
+    // Better Half: a member shared a recipe (the Front Porch card is posted by the trigger).
+    const { data: r } = await admin
+      .from("recipes")
+      .select("id, title, member_id, members!recipes_member_id_fkey(display_name)")
+      .eq("id", recipeId)
+      .maybeSingle();
+    if (!r) return new Response("recipe_not_found", { status: 404 });
+    const who = (r.members as { display_name?: string } | null)?.display_name ?? "Someone";
+    title = `${who} shared a recipe`;
+    preview = r.title as string;
+    excludeMember = r.member_id as string;
+    threadId = "betterhalf-recipes";
+    tapRoute = "kitchen";
   } else if (responseId) {
     const { data: resp } = await admin
       .from("trivia_responses")
