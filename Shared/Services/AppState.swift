@@ -197,6 +197,16 @@ final class AppState {
         }
     }
 
+    func setMyVenmo(_ username: String?) async -> Bool {
+        do {
+            try await GroupService.setMyVenmo(username)
+            await refreshMember()
+            return true
+        } catch {
+            return false
+        }
+    }
+
     // A member choosing their G.I. Joe avatar (fails if already taken).
     func setMyAvatar(_ id: String?) async -> Bool {
         do {

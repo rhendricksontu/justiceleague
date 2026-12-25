@@ -54,6 +54,7 @@
 		7E5006FC9E3A51DC07D1CDE2 /* CursorStableTextEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70B4207A59E1E63DABD309AC /* CursorStableTextEditor.swift */; };
 		7E644D18E984F0B2C5C71914 /* RecapPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F84DF1805A47488F35E793C9 /* RecapPlayerView.swift */; };
 		82FE26455AF1D9FEDCE8F613 /* TripPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B95AA6C5F27B908EEF15B1F0 /* TripPanel.swift */; };
+		83784E57F114B25E2FE22E8B /* PlanReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1271C60586DF2876D4868EE7 /* PlanReminders.swift */; };
 		85325D7EB4E2AA90C68FF5A8 /* TripItemEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA1FA9EB81866099DE009F31 /* TripItemEditor.swift */; };
 		897B7CDB301F9D158A6CF1C4 /* SignupService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADDF55EBA83477B7DF81740 /* SignupService.swift */; };
 		89FC505728B4D055CD5542B5 /* MemoDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C1D1A51CD3109F1DF62859D /* MemoDetailView.swift */; };
@@ -85,6 +86,7 @@
 		C4BB065045FEA04D9713395F /* JusticeLeagueApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3214F76088CC4B6552FC9209 /* JusticeLeagueApp.swift */; };
 		C9E7B2FDE34A19892E6388B5 /* EventChecklist.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF422D0EE80BF22C54B5D459 /* EventChecklist.swift */; };
 		CAB834F5510FB38899558A46 /* LeaderboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FDD6001F157228A62D4DB63 /* LeaderboardView.swift */; };
+		CBE7ABCA94AD775465F040A1 /* PlanReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1271C60586DF2876D4868EE7 /* PlanReminders.swift */; };
 		CDBF9F858ABA7FD532F99903 /* EventChecklist.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF422D0EE80BF22C54B5D459 /* EventChecklist.swift */; };
 		CDF19461E389B51EF632FA91 /* CalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A097069F0B346A9318F8D37B /* CalendarView.swift */; };
 		D0B8B8117C73613D9013B9B2 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 916ED9714055FDB746CCB01A /* AppState.swift */; };
@@ -117,6 +119,7 @@
 		07D2593F47BB0C247D1867D2 /* BibleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BibleView.swift; sourceTree = "<group>"; };
 		08B0C1821CD68309F1C10185 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
 		0ADDF55EBA83477B7DF81740 /* SignupService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignupService.swift; sourceTree = "<group>"; };
+		1271C60586DF2876D4868EE7 /* PlanReminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanReminders.swift; sourceTree = "<group>"; };
 		155F2EA6D90216C1C7FEC588 /* KeyboardGrabber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardGrabber.swift; sourceTree = "<group>"; };
 		1D67E4F9043945FB0DAC8086 /* SupabaseManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseManager.swift; sourceTree = "<group>"; };
 		2391FD9C5B18CC97BFC7B555 /* Avatars.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Avatars.swift; sourceTree = "<group>"; };
@@ -367,6 +370,7 @@
 			isa = PBXGroup;
 			children = (
 				EF422D0EE80BF22C54B5D459 /* EventChecklist.swift */,
+				1271C60586DF2876D4868EE7 /* PlanReminders.swift */,
 				C142425C221B96653BA53F98 /* TripCosts.swift */,
 				BA1FA9EB81866099DE009F31 /* TripItemEditor.swift */,
 				40EF49A8F6425BF10DF29E2A /* TripModels.swift */,
@@ -563,6 +567,7 @@
 				275E7FAB91851593F82D1CF6 /* MemoService.swift in Sources */,
 				6A13B40B6985A23374452C06 /* MemoView.swift in Sources */,
 				3E48630402F65C6BE987ACDF /* Models.swift in Sources */,
+				83784E57F114B25E2FE22E8B /* PlanReminders.swift in Sources */,
 				F02DBF78551C476FDF80A7CB /* PushManager.swift in Sources */,
 				66DC1FAE13F5E65CAB58F2F9 /* RecapAudioPlayer.swift in Sources */,
 				7E644D18E984F0B2C5C71914 /* RecapPlayerView.swift in Sources */,
@@ -617,6 +622,7 @@
 				AB20A9AB307FB42A072362A6 /* Models.swift in Sources */,
 				957CBD06FDCC07B3349B6A64 /* PickemService.swift in Sources */,
 				F554A23E0E379FF18DD7A3EC /* PickemView.swift in Sources */,
+				CBE7ABCA94AD775465F040A1 /* PlanReminders.swift in Sources */,
 				6C0215FF9990C4164648D093 /* PushManager.swift in Sources */,
 				67B6E2BF8B4F8E747EABF2EE /* RecapAudioPlayer.swift in Sources */,
 				09F6CCADCFB56C620F276446 /* RecapPlayerView.swift in Sources */,

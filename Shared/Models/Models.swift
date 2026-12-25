@@ -9,9 +9,10 @@ struct Member: Codable, Identifiable, Hashable {
     var isBookie: Bool
     var isActive: Bool
     var avatar: String?
+    var venmo: String?       // Venmo username (no @), for settling shared costs
 
     enum CodingKeys: String, CodingKey {
-        case id, phone, avatar
+        case id, phone, avatar, venmo
         case displayName = "display_name"
         case isAdmin = "is_admin"
         case isTriviaMaster = "is_trivia_master"
@@ -20,7 +21,8 @@ struct Member: Codable, Identifiable, Hashable {
     }
 
     init(id: UUID, phone: String, displayName: String, isAdmin: Bool,
-         isTriviaMaster: Bool, isBookie: Bool, isActive: Bool, avatar: String?) {
+         isTriviaMaster: Bool, isBookie: Bool, isActive: Bool, avatar: String?, venmo: String? = nil) {
+        self.venmo = venmo
         self.id = id; self.phone = phone; self.displayName = displayName
         self.isAdmin = isAdmin; self.isTriviaMaster = isTriviaMaster
         self.isBookie = isBookie; self.isActive = isActive; self.avatar = avatar
@@ -39,6 +41,7 @@ struct Member: Codable, Identifiable, Hashable {
         isBookie = try c.decodeIfPresent(Bool.self, forKey: .isBookie) ?? false
         isActive = try c.decode(Bool.self, forKey: .isActive)
         avatar = try c.decodeIfPresent(String.self, forKey: .avatar)
+        venmo = try c.decodeIfPresent(String.self, forKey: .venmo)
     }
 }
 
