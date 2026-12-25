@@ -322,6 +322,7 @@ struct CalendarView: View {
     @State private var selectedDay = Calendar(identifier: .gregorian).startOfDay(for: Date())
     @State private var showCreate = false
     @State private var editing: CalEvent?
+    @State private var editingOcc: Occurrence?   // the date being edited, for its notes
     @State private var detail: Occurrence?
 
     // Current month defaults to today (past events stay hidden), but extends back
@@ -493,11 +494,13 @@ struct CalendarView: View {
                 selectedDay = Calendar(identifier: .gregorian).startOfDay(for: Date())
             }
             .sheet(isPresented: $showCreate) { EventEditView(model: model, editing: nil, initialDay: selectedDay).flyUpSheet() }
-            .sheet(item: $editing) { ev in EventEditView(model: model, editing: ev).flyUpSheet() }
+            .sheet(item: $editing, onDismiss: { editingOcc = nil }) { ev in
+                EventEditView(model: model, editing: ev, occ: editingOcc).flyUpSheet()
+            }
             .sheet(item: $detail) { occ in
                 EventDetailView(occ: occ, model: model,
                                 canManage: occ.event.createdBy == app.currentMember?.id || app.currentMember?.isAdmin == true,
-                                onEdit: { detail = nil; editing = occ.event })
+                                onEdit: { detail = nil; editingOcc = occ; editing = occ.event })
                     .flyUpSheet()
             }
         }
@@ -749,13 +752,6 @@ struct EventDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var confirmDelete = false
-    @State private var showNotesEditor = false
-    #if !JUSTICE_LEAGUE
-    @Environment(AppState.self) private var app
-    @State private var signups: [SignupSheet] = []
-    @State private var openSignup: SignupSheet?
-    @State private var addingSignup = false
-    #endif
 
     var body: some View {
         NavigationStack {
@@ -822,7 +818,7 @@ struct EventDetailView: View {
                         TripDetailsPanel(event: occ.event)
 
                         #if !JUSTICE_LEAGUE
-                        signupsPanel
+                        EventSignupsPanel(occ: occ)
                         #endif
 
                         if canManage {
@@ -859,66 +855,11 @@ struct EventDetailView: View {
                      ? "This removes the event, its RSVPs, and any plans, shared costs and attachments."
                      : "This is a repeating event. Delete just this date, or the whole series? Deleting the series also removes its plans, shared costs and attachments.")
             }
-            .sheet(isPresented: $showNotesEditor) {
-                EventNotesEditView(model: model, occ: occ).flyUpSheet()
-            }
-            #if !JUSTICE_LEAGUE
-            .task { await loadSignups() }
-            #if DEBUG
-            .task {   // Dev shortcut: ADD_SIGNUP=1 opens the linked sign-up editor.
-                if ProcessInfo.processInfo.environment["ADD_SIGNUP"] != nil {
-                    try? await Task.sleep(for: .milliseconds(600)); addingSignup = true
-                }
-            }
-            #endif
-            .sheet(item: $openSignup) { s in
-                NavigationStack {
-                    SignupDetailView(sheet: s, onChanged: { Task { await loadSignups() } })
-                }
-                .flyUpSheet()
-            }
-            .sheet(isPresented: $addingSignup) {
-                SignupEditorSheet(sheet: nil, linkTo: occ) { Task { await loadSignups() } }
-                    .flyUpSheet()
-            }
-            #endif
         }
     }
 
-    #if !JUSTICE_LEAGUE
-    // Sign-ups linked to this event. A repeating event shows the ones for this
-    // date (or with no date of their own).
-    private func loadSignups() async {
-        guard let all = try? await SignupService.sheets(forEvent: occ.event.id) else { return }
-        let day = CalFmt.dayKey(occ.start)
-        signups = occ.event.recurrence == .none ? all : all.filter { s in
-            s.dates.isEmpty || s.dates.contains { SignupDate.key($0) == day }
-        }
-    }
-
-    private var signupsPanel: some View {
-        FieldPanel {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("SIGN-UPS").font(Theme.label(12, weight: .bold)).tracking(1).foregroundStyle(.black)
-                if signups.isEmpty {
-                    Text("Need meals, food or helpers for this? Post a sign-up and it will show here.")
-                        .font(Theme.label(14)).foregroundStyle(Theme.textDim)
-                }
-                ForEach(signups) { s in
-                    Button { openSignup = s } label: { SignupCard(sheet: s, me: app.currentMember?.id) }
-                        .buttonStyle(.plain)
-                }
-                Button { addingSignup = true } label: {
-                    Label("Add a Sign-Up", systemImage: "list.clipboard")
-                        .font(Theme.label(15, weight: .bold)).foregroundStyle(Theme.accent)
-                }
-            }
-        }
-    }
-    #endif
-
-    // Notes shown inside the details card, with their own Add/Edit button (separate
-    // from the details pencil above). Others see notes only when present.
+    // Notes shown inside the details card. Add/Edit Notes opens the same editor as
+    // the pencil. Others see notes only when present.
     @ViewBuilder
     private var notesSection: some View {
         let desc = model.effectiveNote(occ)
@@ -929,7 +870,7 @@ struct EventDetailView: View {
                 Text("EVENT NOTES").font(Theme.label(12, weight: .bold)).tracking(1).foregroundStyle(.black)
                 Spacer()
                 if canManage {
-                    Button(hasNotes ? "Edit Notes" : "Add Notes") { showNotesEditor = true }
+                    Button(hasNotes ? "Edit Notes" : "Add Notes") { onEdit() }
                         .font(Theme.label(13, weight: .bold)).foregroundStyle(Theme.accent)
                 }
             }
@@ -977,70 +918,70 @@ struct EventDetailView: View {
     }
 }
 
-// MARK: - Notes editor (per-occurrence, separate from the details edit)
-
-struct EventNotesEditView: View {
-    let model: CalendarModel
+#if !JUSTICE_LEAGUE
+// Sign-ups linked to an event: on the event page, and in the new-event flow.
+// A repeating event shows the ones for this date (or with no date of their own).
+struct EventSignupsPanel: View {
     let occ: Occurrence
-    @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
-    @State private var working = false
+    @Environment(AppState.self) private var app
+    @State private var signups: [SignupSheet] = []
+    @State private var openSignup: SignupSheet?
+    @State private var addingSignup = false
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                Theme.background.ignoresSafeArea()
-                ScrollView {
-                    VStack(spacing: 16) {
-                        FieldPanel {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text(occ.event.title).font(Theme.label(17, weight: .bold)).foregroundStyle(.black)
-                                if occ.event.recurrence != .none {
-                                    Text("These notes apply to \(CalFmt.shortDate(occ.start)) only.")
-                                        .font(Theme.label(11, weight: .bold)).foregroundStyle(Theme.accent)
-                                }
-                                Text("Start a line with “- ” for bullet points.")
-                                    .font(Theme.label(11)).foregroundStyle(Theme.textDim)
-                                CursorStableTextEditor(text: $text, size: 15)
-                                    .frame(minHeight: 200)
-                                    .padding(8).background(Theme.surfaceHi)
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line))
-                            }
-                        }
-                        Button {
-                            working = true
-                            Task { await model.setNote(occ, text); working = false; dismiss() }
-                        } label: {
-                            if working { ProgressView().tint(.black) } else { Text("SAVE NOTES") }
-                        }
-                        .buttonStyle(ActionButtonStyle())
-                        .disabled(working)
-                    }
-                    .padding(20)
+        FieldPanel {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("SIGN-UPS").font(Theme.label(12, weight: .bold)).tracking(1).foregroundStyle(.black)
+                if signups.isEmpty {
+                    Text("Need meals, food or helpers for this? Post a sign-up and it will show here.")
+                        .font(Theme.label(14)).foregroundStyle(Theme.textDim)
                 }
-                .scrollDismissesKeyboard(.interactively)
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) { StencilTitle("Event Notes", size: 20) }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundStyle(.black)
-                    }.accessibilityLabel("Cancel")
+                ForEach(signups) { s in
+                    Button { openSignup = s } label: { SignupCard(sheet: s, me: app.currentMember?.id) }
+                        .buttonStyle(.plain)
+                }
+                Button { addingSignup = true } label: {
+                    Label("Add a Sign-Up", systemImage: "list.clipboard")
+                        .font(Theme.label(15, weight: .bold)).foregroundStyle(Theme.accent)
                 }
             }
-            .dismissKeyboardOnTap()
-            .onAppear { text = model.effectiveNote(occ) }
+        }
+        .task { await load() }
+        #if DEBUG
+        .task {   // Dev shortcut: ADD_SIGNUP=1 opens the linked sign-up editor.
+            if ProcessInfo.processInfo.environment["ADD_SIGNUP"] != nil {
+                try? await Task.sleep(for: .milliseconds(600)); addingSignup = true
+            }
+        }
+        #endif
+        .sheet(item: $openSignup) { s in
+            NavigationStack {
+                SignupDetailView(sheet: s, onChanged: { Task { await load() } })
+            }
+            .flyUpSheet()
+        }
+        .sheet(isPresented: $addingSignup) {
+            SignupEditorSheet(sheet: nil, linkTo: occ) { Task { await load() } }
+                .flyUpSheet()
+        }
+    }
+
+    private func load() async {
+        guard let all = try? await SignupService.sheets(forEvent: occ.event.id) else { return }
+        let day = CalFmt.dayKey(occ.start)
+        signups = occ.event.recurrence == .none ? all : all.filter { s in
+            s.dates.isEmpty || s.dates.contains { SignupDate.key($0) == day }
         }
     }
 }
+#endif
 
 // MARK: - Create / edit
 
 struct EventEditView: View {
     let model: CalendarModel
     let editing: CalEvent?
+    var occ: Occurrence? = nil      // edit mode: the date whose notes are shown
     var initialDay: Date? = nil   // date the user had selected on the calendar (create mode)
     @Environment(AppState.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -1052,8 +993,11 @@ struct EventEditView: View {
     @State private var recurrence: Recurrence = .none
     @State private var hasUntil = false
     @State private var until = Date().addingTimeInterval(60 * 86400)
+    @State private var notes = ""
     @State private var working = false
     @State private var errorText: String?
+    // Set once a new event is saved: the sheet moves on to plans and sign-ups.
+    @State private var created: Occurrence?
     // Form flow: which field has the keyboard, and which inline picker is open.
     enum Field: Hashable { case title, location }
     @FocusState private var focus: Field?
@@ -1064,6 +1008,9 @@ struct EventEditView: View {
         NavigationStack {
             ZStack {
                 Theme.background.ignoresSafeArea()
+                if let occ = created {
+                    extrasStep(occ)
+                } else {
                 ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 16) {
@@ -1109,6 +1056,25 @@ struct EventEditView: View {
                                 }
                             }
                         }
+                        if editing == nil || occ != nil {
+                            // Notes. On a repeating event they belong to one date.
+                            FieldPanel {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    fieldLabel("NOTES")
+                                    if let occ, occ.event.recurrence != .none {
+                                        Text("These notes apply to \(CalFmt.shortDate(occ.start)) only.")
+                                            .font(Theme.label(11, weight: .bold)).foregroundStyle(Theme.accent)
+                                    }
+                                    Text("Optional. Start a line with “- ” for bullet points.")
+                                        .font(Theme.label(11)).foregroundStyle(Theme.textDim)
+                                    CursorStableTextEditor(text: $notes, size: 15)
+                                        .frame(minHeight: 110)
+                                        .padding(8).background(Theme.surfaceHi)
+                                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line))
+                                }
+                            }
+                        }
                         if let e = errorText { Text(e).font(Theme.label(13)).foregroundStyle(Theme.warning) }
 
                         Button { save() } label: {
@@ -1116,6 +1082,10 @@ struct EventEditView: View {
                         }
                         .buttonStyle(ActionButtonStyle())
                         .disabled(working || title.trimmed.isEmpty)
+                        if editing == nil, let next = nextStepHint {
+                            Text(next).font(Theme.label(12)).foregroundStyle(Theme.textDim)
+                                .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                        }
                     }
                     .padding(20)
                 }
@@ -1123,9 +1093,15 @@ struct EventEditView: View {
                 .formRevealsPickers(openPicker, proxy: proxy)
                 .formClosesPickerOnFocus(focus, open: $openPicker)
                 }
+                }
             }
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .principal) { StencilTitle(editing == nil ? "New Event" : "Edit Event", size: 20) } }
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    StencilTitle(created != nil ? "Event Created" : editing == nil ? "New Event" : "Edit Event", size: 20)
+                }
+            }
+            .interactiveDismissDisabled(working)
             .formKeyboardBar($focus, order: fieldOrder)
             .onAppear(perform: prime)
             .task {   // A new event starts with the keyboard on the title.
@@ -1138,8 +1114,51 @@ struct EventEditView: View {
                 if let id = ProcessInfo.processInfo.environment["FORM_PICKER"] {
                     try? await Task.sleep(for: .milliseconds(700)); focus = nil; openPicker = id
                 }
+                // NEW_EVENT_SAVE=<title> fills the form and creates it.
+                if editing == nil, let t = ProcessInfo.processInfo.environment["NEW_EVENT_SAVE"] {
+                    try? await Task.sleep(for: .milliseconds(900))
+                    title = t; location = "Ludivine, OKC"; notes = "- Dress up a little\n- Bring cash for valet"
+                    try? await Task.sleep(for: .milliseconds(1200)); save()
+                }
             }
             #endif
+        }
+    }
+
+    // What the second step will offer, so the creator knows it's coming.
+    private var nextStepHint: String? {
+        #if JUSTICE_LEAGUE
+        recurrence == .none ? "Next you can add plans and shared costs." : nil
+        #else
+        recurrence == .none ? "Next you can add plans, shared costs and sign-ups." : "Next you can add sign-ups."
+        #endif
+    }
+
+    private var hasExtras: Bool { nextStepHint != nil }
+
+    // Step two of creating: the new event's plans and sign-ups, right here.
+    private func extrasStep(_ occ: Occurrence) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                FieldPanel {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label("\(occ.event.title) is on the calendar.", systemImage: "checkmark.circle.fill")
+                            .font(Theme.label(16, weight: .bold)).foregroundStyle(.black)
+                        Text("You're down as going. Add plans or sign-ups now, or anytime from the event.")
+                            .font(Theme.label(13)).foregroundStyle(.black)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if occ.event.recurrence == .none {
+                    TripDetailsPanel(event: occ.event)
+                }
+                #if !JUSTICE_LEAGUE
+                EventSignupsPanel(occ: occ)
+                #endif
+                Button("DONE") { dismiss() }
+                    .buttonStyle(ActionButtonStyle())
+            }
+            .padding(20)
         }
     }
 
@@ -1160,6 +1179,7 @@ struct EventEditView: View {
         }
         title = e.title
         location = e.location ?? ""
+        if let occ { notes = model.effectiveNote(occ) }
         start = e.startsAt
         end = e.endsAt
         recurrence = e.recurrence
@@ -1176,11 +1196,38 @@ struct EventEditView: View {
                 if let e = editing {
                     // Notes are edited separately (per occurrence), so leave the
                     // event's shared description untouched here.
-                    try await GroupService.updateEvent(id: e.id, title: title.trimmed, description: e.description, location: location.trimmed,
-                                                        startsAt: start, endsAt: end, recurrence: recurrence, recurrenceUntil: untilStr)
+                    // A one-time event keeps its notes on the event itself (so clearing them
+                    // sticks); a repeating event's notes belong to the date being edited.
+                    let oneTime = occ != nil && e.recurrence == .none
+                    try await GroupService.updateEvent(id: e.id, title: title.trimmed,
+                                                        description: oneTime ? notes.trimmed : e.description,
+                                                        location: location.trimmed, startsAt: start, endsAt: end,
+                                                        recurrence: recurrence, recurrenceUntil: untilStr)
+                    if let occ {
+                        if oneTime {
+                            if model.occNote(e.id, occ.occKey) != nil { await model.setNote(occ, "") }
+                        } else if notes.trimmed != model.effectiveNote(occ).trimmed {
+                            await model.setNote(occ, notes)
+                        }
+                    }
                 } else {
-                    try await GroupService.createEvent(createdBy: me, title: title.trimmed, description: nil, location: location.trimmed,
-                                                        startsAt: start, endsAt: end, recurrence: recurrence, recurrenceUntil: untilStr)
+                    let id = try await GroupService.createEvent(createdBy: me, title: title.trimmed, description: notes.trimmed,
+                                                                 location: location.trimmed, startsAt: start, endsAt: end,
+                                                                 recurrence: recurrence, recurrenceUntil: untilStr)
+                    // The creator is going. A repeating event's RSVPs are per date,
+                    // so this covers the first one.
+                    try? await GroupService.setRSVP(eventId: id, memberId: me, occurrence: CalFmt.dayKey(start), status: .yes)
+                    await model.load()
+                    if hasExtras, let ev = model.events.first(where: { $0.id == id }) {
+                        focus = nil
+                        withAnimation(.snappy(duration: 0.3)) {
+                            created = Occurrence(event: ev, start: ev.startsAt, end: ev.endsAt, occKey: CalFmt.dayKey(ev.startsAt))
+                        }
+                    } else {
+                        dismiss()
+                    }
+                    working = false
+                    return
                 }
                 await model.load()
                 dismiss()

@@ -225,6 +225,9 @@ struct MemberRow: View {
 struct AddMemberView: View {
     let model: AdminModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var added: (name: String, phone: String)?   // set once on the roster
+    @State private var storeLink: String?
     @State private var name = ""
     @State private var phone = ""
     @State private var admin = false
@@ -237,6 +240,9 @@ struct AddMemberView: View {
         NavigationStack {
             ZStack {
                 Theme.background.ignoresSafeArea()
+                if let added {
+                    invitedStep(added)
+                } else {
                 ScrollView {
                     VStack(spacing: 16) {
                         FieldPanel {
@@ -267,7 +273,10 @@ struct AddMemberView: View {
                             working = true
                             Task {
                                 if await model.add(name: name.trimmed, phone: phone, admin: admin, master: master, bookie: bookie) {
-                                    dismiss()
+                                    focus = nil
+                                    withAnimation(.snappy(duration: 0.3)) {
+                                        added = (name.trimmed, PhoneUtil.normalize(phone) ?? phone)
+                                    }
                                 }
                                 working = false
                             }
@@ -281,6 +290,7 @@ struct AddMemberView: View {
                     .padding(20)
                 }
                 .scrollDismissesKeyboard(.interactively)
+                }
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -292,7 +302,56 @@ struct AddMemberView: View {
                 try? await Task.sleep(for: .milliseconds(450))
                 focus = .name
             }
+            .task { storeLink = await AppStoreLink.current() }
         }
+    }
+
+    // After adding: offer to text the new member how to get in.
+    private func invitedStep(_ m: (name: String, phone: String)) -> some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                FieldPanel {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label("\(m.name) is on the roster.", systemImage: "checkmark.circle.fill")
+                            .font(Theme.label(16, weight: .bold)).foregroundStyle(.black)
+                        Text("Send a text with the download link. They sign in with \(PhoneUtil.pretty(m.phone)).")
+                            .font(Theme.label(13)).foregroundStyle(.black)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                Button {
+                    if let url = inviteURL(m) { openURL(url) }
+                    dismiss()
+                } label: { Label("TEXT THE INVITE", systemImage: "message.fill") }
+                .buttonStyle(ActionButtonStyle())
+                Button("Done") { dismiss() }
+                    .font(Theme.label(15, weight: .semibold)).foregroundStyle(Theme.accent)
+            }
+            .padding(20)
+        }
+    }
+
+    private func inviteURL(_ m: (name: String, phone: String)) -> URL? {
+        let app = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "the app"
+        let first = m.name.split(separator: " ").first.map(String.init) ?? m.name
+        let body = storeLink.map {
+            "Hi \(first), you're on the \(app) app! Download it here: \($0) Then sign in with this phone number."
+        } ?? "Hi \(first), you're on the \(app) app! Once you have it, sign in with this phone number."
+        var allowed = CharacterSet.urlQueryAllowed; allowed.remove(charactersIn: "&=?+")
+        guard let enc = body.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
+        return URL(string: "sms:\(m.phone)&body=\(enc)")
+    }
+}
+
+// This app's App Store page, looked up by bundle ID (nil until it's live there).
+enum AppStoreLink {
+    static func current() async -> String? {
+        guard let id = Bundle.main.bundleIdentifier,
+              let url = URL(string: "https://itunes.apple.com/lookup?bundleId=\(id)&country=us"),
+              let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
+        struct R: Decodable { struct App: Decodable { let trackId: Int }; let results: [App] }
+        guard let app = (try? JSONDecoder().decode(R.self, from: data))?.results.first else { return nil }
+        return "https://apps.apple.com/app/id\(app.trackId)"
     }
 }
 

@@ -245,13 +245,15 @@ enum GroupService {
         let recurrence_until: String?
     }
 
+    @discardableResult
     static func createEvent(createdBy: UUID, title: String, description: String?, location: String?,
                             startsAt: Date, endsAt: Date, recurrence: Recurrence,
-                            recurrenceUntil: String?) async throws {
+                            recurrenceUntil: String?) async throws -> UUID {
         // Client-generated id makes creation idempotent: if the connection drops
         // after the write commits, the retry hits the same id and is ignored
         // (no duplicate) rather than failing. Insert-only, so nothing to decode.
-        let payload = NewEvent(id: UUID(), created_by: createdBy, title: title,
+        let newId = UUID()
+        let payload = NewEvent(id: newId, created_by: createdBy, title: title,
                                description: (description?.isEmpty ?? true) ? nil : description,
                                location: (location?.isEmpty ?? true) ? nil : location,
                                starts_at: startsAt, ends_at: endsAt,
@@ -263,7 +265,7 @@ enum GroupService {
                 try await db.from("events")
                     .upsert(payload, onConflict: "id", ignoreDuplicates: true)
                     .execute()
-                return
+                return newId
             } catch {
                 lastError = error
             }
