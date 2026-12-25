@@ -10,6 +10,10 @@ struct TripCostsPanel: View {
     @Environment(AppState.self) private var app
     @State private var confirmTransfer: TripBalances.Transfer?
     @State private var confirmUndo: TripPayment?
+    @State private var venmoPending: TripBalances.Transfer?   // sent to Venmo; ask "did you pay?" on return
+    @State private var showProfile = false
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
 
     private var me: UUID? { app.currentMember?.id }
     private var isAdmin: Bool { app.currentMember?.isAdmin == true }
@@ -33,6 +37,7 @@ struct TripCostsPanel: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("TO SETTLE UP").font(Theme.label(11, weight: .bold)).tracking(1.2).foregroundStyle(Theme.textDim)
                         ForEach(b.transfers) { t in transferRow(t) }
+                        if needsMyVenmo(b) { venmoHint }
                     }
                 }
 
@@ -83,6 +88,13 @@ struct TripCostsPanel: View {
             }
             Button("Cancel", role: .cancel) {}
         }
+        // Back from Venmo: offer to mark it paid (Venmo can't tell us it went through).
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, let t = venmoPending else { return }
+            venmoPending = nil
+            Task { try? await Task.sleep(for: .milliseconds(450)); confirmTransfer = t }
+        }
+        .sheet(isPresented: $showProfile) { EditProfileView().flyUpSheet() }
         .alert("Undo this payment?", isPresented: Binding(get: { confirmUndo != nil }, set: { if !$0 { confirmUndo = nil } }),
                presenting: confirmUndo) { p in
             Button("Undo", role: .destructive) { Task { try? await TripService.deletePayment(p.id); await model.load() } }
@@ -115,7 +127,26 @@ struct TripCostsPanel: View {
 
     private func transferRow(_ t: TripBalances.Transfer) -> some View {
         let involvesMe = t.from == me || t.to == me
-        return HStack(spacing: 10) {
+        return VStack(alignment: .leading, spacing: 8) {
+            transferLine(t, involvesMe: involvesMe)
+            if let v = venmoAction(t) {
+                Button { openVenmo(t, v) } label: {
+                    Label(v.pay ? "Pay with Venmo" : "Request on Venmo", systemImage: v.pay ? "paperplane.fill" : "arrow.down.left")
+                        .font(Theme.label(13, weight: .bold)).foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(Theme.accent.opacity(0.12), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(v.pay ? "Opens Venmo to pay \(model.name(t.to)) \(TripMoney.format(t.cents))"
+                                         : "Opens Venmo to request \(TripMoney.format(t.cents)) from \(model.name(t.from))")
+            }
+        }
+        .padding(10)
+        .background(involvesMe ? Theme.accent.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func transferLine(_ t: TripBalances.Transfer, involvesMe: Bool) -> some View {
+        HStack(spacing: 10) {
             Text(t.from == me ? "You pay \(model.name(t.to))" : t.to == me ? "\(model.name(t.from)) pays you" : "\(model.name(t.from)) pays \(model.name(t.to))")
                 .font(Theme.label(14, weight: involvesMe ? .bold : .regular)).foregroundStyle(Theme.ink)
             Spacer()
@@ -131,8 +162,59 @@ struct TripCostsPanel: View {
                 .accessibilityLabel(t.to == me ? "Mark that \(model.name(t.from)) paid you" : "Mark as paid")
             }
         }
-        .padding(10)
-        .background(involvesMe ? Theme.accent.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    // MARK: Venmo
+
+    private func venmoName(_ id: UUID) -> String? {
+        let v = model.members.first { $0.id == id }?.venmo?.trimmed ?? ""
+        return v.isEmpty ? nil : v
+    }
+
+    // Pay: you owe someone with a Venmo. Request: someone owes you and has a Venmo.
+    private func venmoAction(_ t: TripBalances.Transfer) -> (pay: Bool, user: String)? {
+        if t.from == me, let u = venmoName(t.to) { return (true, u) }
+        if t.to == me, let u = venmoName(t.from) { return (false, u) }
+        return nil
+    }
+
+    // You're owed money but haven't added your Venmo yet.
+    private func needsMyVenmo(_ b: TripBalances) -> Bool {
+        guard let me, app.currentMember?.venmo?.trimmed.isEmpty ?? true else { return false }
+        return b.transfers.contains { $0.to == me }
+    }
+
+    private var venmoHint: some View {
+        Button { showProfile = true } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "person.crop.circle.badge.plus").font(.system(size: 15))
+                Text("Add your Venmo so people can pay you back in one tap")
+                    .font(Theme.label(13, weight: .semibold)).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
+            }
+            .foregroundStyle(Theme.accent)
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func openVenmo(_ t: TripBalances.Transfer, _ v: (pay: Bool, user: String)) {
+        let txn = v.pay ? "pay" : "charge"
+        let items = [URLQueryItem(name: "txn", value: txn),
+                     URLQueryItem(name: "recipients", value: v.user),
+                     URLQueryItem(name: "amount", value: TripMoney.plain(t.cents)),
+                     URLQueryItem(name: "note", value: event.title)]
+        var inApp = URLComponents(); inApp.scheme = "venmo"; inApp.host = "paycharge"; inApp.queryItems = items
+        var web = URLComponents(string: "https://venmo.com/")!
+        web.queryItems = items
+        if v.pay { venmoPending = t }
+        if let a = inApp.url {
+            openURL(a) { opened in
+                if !opened, let w = web.url { openURL(w) }   // no Venmo app: the website takes it from there
+            }
+        } else if let w = web.url { openURL(w) }
     }
 
     private func transferQuestion(_ t: TripBalances.Transfer) -> String {

@@ -395,8 +395,9 @@ struct EditMemberView: View {
 
 // The name/phone pair on member forms (admin add/edit, Me screen).
 enum MemberField: Hashable {
-    case name, phone
+    case name, phone, venmo
     static let order: [MemberField] = [.name, .phone]
+    static let profileOrder: [MemberField] = [.name, .phone, .venmo]
 }
 
 // Shared styled text field.

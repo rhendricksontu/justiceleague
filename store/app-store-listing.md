@@ -127,7 +127,8 @@ Answer "Yes, we collect data," then declare:
 | Device ID / Push token | Yes | App Functionality | Yes | No |
 
 Bible reading progress and trip details (flights, lodging, reservations,
-confirmation and phone numbers, attachments, shared costs) count as Other User
+confirmation and phone numbers, attachments, shared costs) and optional Venmo
+usernames count as Other User
 Content. Trip costs are amounts members type in to split; no payment card or
 bank data is collected, so Financial Info stays undeclared. These match the app's
 privacy manifest (JusticeLeague/PrivacyInfo.xcprivacy); keep the two in sync.

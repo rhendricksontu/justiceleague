@@ -177,8 +177,12 @@ struct MainTabView: View {
         .onChange(of: scenePhase) { _, phase in
             AppFocus.isViewingComms = (phase == .active && selection == 4)
             guard phase == .active else { return }
-            Task { await app.onForeground(); await app.refreshBadges(); await markRead(for: selection) }
+            Task {
+                await app.onForeground(); await app.refreshBadges(); await markRead(for: selection)
+                if let me = app.currentMember?.id { await PlanReminders.refresh(me: me) }
+            }
         }
+        .task { if let me = app.currentMember?.id { await PlanReminders.refresh(me: me) } }
         #if DEBUG
         .onAppear {
             if let t = ProcessInfo.processInfo.environment["START_TAB"], let i = Int(t) { selection = i }
@@ -381,6 +385,13 @@ struct ProfileView: View {
                 }
             }
             .sheet(isPresented: $showEdit) { EditProfileView().flyUpSheet() }
+            #if DEBUG
+            .task {   // Dev shortcut: OPEN_PROFILE + EDIT_PROFILE opens Edit Profile.
+                if ProcessInfo.processInfo.environment["EDIT_PROFILE"] != nil {
+                    try? await Task.sleep(for: .milliseconds(700)); showEdit = true
+                }
+            }
+            #endif
             .alert("Delete Account?", isPresented: $confirmDelete) {
                 Button("Delete", role: .destructive) { Task { await deleteAccount() } }
                 Button("Cancel", role: .cancel) {}
@@ -455,7 +466,19 @@ struct EditProfileView: View {
     @State private var working = false
     @State private var errorText: String?
     @State private var showAvatar = false
+    @State private var venmoText = ""
+    @AppStorage(PlanReminders.settingKey) private var planReminders = true
     @FocusState private var focus: MemberField?
+
+    // "@jess-turner" or "jess-turner" → "jess-turner"; nil when empty.
+    private var venmoValue: String? {
+        let v = venmoText.trimmed.trimmingCharacters(in: CharacterSet(charactersIn: "@")).trimmed
+        return v.isEmpty ? nil : v
+    }
+    private var venmoValid: Bool {
+        guard let v = venmoValue else { return true }
+        return v.range(of: "^[A-Za-z0-9_-]{5,30}$", options: .regularExpression) != nil
+    }
 
     var body: some View {
         NavigationStack {
@@ -468,11 +491,11 @@ struct EditProfileView: View {
                                 fieldLabel("NAME")
                                 inputField($name)
                                     .textContentType(.name).textInputAutocapitalization(.words)
-                                    .formField(MemberField.name, focus: $focus, order: MemberField.order)
+                                    .formField(MemberField.name, focus: $focus, order: MemberField.profileOrder)
                                 fieldLabel("PHONE")
                                 inputField($phoneText, keyboard: .phonePad)
                                     .textContentType(.telephoneNumber)
-                                    .formField(MemberField.phone, focus: $focus, order: MemberField.order)
+                                    .formField(MemberField.phone, focus: $focus, order: MemberField.profileOrder)
                                     .onChange(of: phoneText) { _, v in
                                         let f = PhoneUtil.format(v); if f != v { phoneText = f }
                                     }
@@ -498,6 +521,36 @@ struct EditProfileView: View {
                                 #endif
                             }
                         }
+                        FieldPanel {
+                            VStack(alignment: .leading, spacing: 12) {
+                                fieldLabel("VENMO")
+                                HStack(spacing: 6) {
+                                    Text("@").font(Theme.label(17, weight: .semibold)).foregroundStyle(Theme.textDim)
+                                    inputField($venmoText)
+                                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                                        .textContentType(.username)
+                                        .formField(MemberField.venmo, focus: $focus, order: MemberField.profileOrder)
+                                }
+                                Text(venmoValid ? "Optional. Lets the group pay you back for shared costs with one tap."
+                                                : "Venmo usernames are 5 to 30 letters, numbers, dashes or underscores.")
+                                    .font(Theme.label(12)).foregroundStyle(venmoValid ? Theme.textDim : Theme.warning)
+                            }
+                        }
+                        FieldPanel {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Toggle(isOn: $planReminders) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Plan Reminders").font(Theme.label(16, weight: .bold)).foregroundStyle(.black)
+                                        Text("Before your flights, check-ins and reservations")
+                                            .font(Theme.label(12)).foregroundStyle(Theme.textDim)
+                                    }
+                                }
+                                .tint(Theme.accent)
+                                .onChange(of: planReminders) { _, _ in
+                                    if let id = app.currentMember?.id { Task { await PlanReminders.refresh(me: id) } }
+                                }
+                            }
+                        }
                         if let e = errorText {
                             Text(e).font(Theme.label(13)).foregroundStyle(Theme.warning)
                         }
@@ -506,17 +559,27 @@ struct EditProfileView: View {
                             guard let e164 = PhoneUtil.normalize(phoneText) else {
                                 errorText = "Enter a valid 10-digit phone number."; return
                             }
+                            guard venmoValid else {
+                                errorText = "Check your Venmo username."; focus = .venmo; return
+                            }
                             working = true
                             Task {
-                                if await app.updateMyProfile(name: name.trimmed, phone: e164) { dismiss() }
-                                else { errorText = "Couldn't save. Is that phone number already in use?" }
-                                working = false
+                                defer { working = false }
+                                guard await app.updateMyProfile(name: name.trimmed, phone: e164) else {
+                                    errorText = "Couldn't save. Is that phone number already in use?"; return
+                                }
+                                if venmoValue != app.currentMember?.venmo {
+                                    guard await app.setMyVenmo(venmoValue) else {
+                                        errorText = "Couldn't save your Venmo username. Try again."; return
+                                    }
+                                }
+                                dismiss()
                             }
                         } label: {
                             if working { ProgressView().tint(.black) } else { Text("SAVE") }
                         }
                         .buttonStyle(ActionButtonStyle())
-                        .disabled(working || name.trimmed.isEmpty || phoneText.trimmed.isEmpty)
+                        .disabled(working || name.trimmed.isEmpty || phoneText.trimmed.isEmpty || !venmoValid)
                     }
                     .padding(20)
                 }
@@ -526,12 +589,13 @@ struct EditProfileView: View {
             .toolbar {
                 ToolbarItem(placement: .principal) { StencilTitle("Edit Profile", size: 20) }
             }
-            .formKeyboardBar($focus, order: MemberField.order)
+            .formKeyboardBar($focus, order: MemberField.profileOrder)
             .dismissKeyboardOnTap()
             .onAppear {
                 if let m = app.currentMember {
                     name = m.displayName
                     phoneText = PhoneUtil.pretty(m.phone)
+                    venmoText = m.venmo ?? ""
                 }
             }
             .sheet(isPresented: $showAvatar) { AvatarPickerView().flyUpSheet() }

@@ -62,6 +62,10 @@ struct TripDetailsPanel: View {
         }
         .task(id: event.id) { await model.start() }
         .onDisappear { model.stop() }
+        // Plans changed (yours or someone else's, live): re-plan your reminders.
+        .onChange(of: model.items) { _, _ in
+            if let me { Task { await PlanReminders.refresh(me: me) } }
+        }
         #if DEBUG
         .task {   // Dev shortcuts: TRIP_ADD=<flight|lodging|reservation|other|cost|packing> opens that editor.
             if let k = ProcessInfo.processInfo.environment["TRIP_ADD"] {

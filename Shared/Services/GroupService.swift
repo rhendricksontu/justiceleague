@@ -71,6 +71,15 @@ enum GroupService {
                          params: ["new_name": name, "new_phone": phone]).execute()
     }
 
+    static func setMyVenmo(_ username: String?) async throws {
+        struct P: Encodable {
+            let p_venmo: String?
+            func encode(to e: Encoder) throws { var c = e.container(keyedBy: K.self); try c.encode(p_venmo, forKey: .p_venmo) }
+            enum K: String, CodingKey { case p_venmo }
+        }
+        try await db.rpc("set_my_venmo", params: P(p_venmo: username)).execute()
+    }
+
     struct AvatarParam: Encodable {
         let new_avatar: String?
         enum CodingKeys: String, CodingKey { case new_avatar }

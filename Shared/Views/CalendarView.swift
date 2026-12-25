@@ -299,6 +299,7 @@ final class CalendarModel {
                 try await GroupService.setRSVP(eventId: occ.event.id, memberId: me, occurrence: occ.occKey, status: status)
             }
             await load()
+            await PlanReminders.refresh(me: me)   // going or not changes which plans remind you
         } catch { errorText = "Couldn't save your RSVP." }
     }
 
