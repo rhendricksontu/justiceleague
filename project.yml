@@ -26,7 +26,7 @@ targets:
       properties:
         CFBundleDisplayName: Justice League
         CFBundleShortVersionString: "1.13"
-        CFBundleVersion: "38"
+        CFBundleVersion: "39"
         UIAppFonts:
           - Anton-Regular.ttf
         UILaunchScreen:
@@ -82,7 +82,7 @@ targets:
       properties:
         CFBundleDisplayName: Better Half
         CFBundleShortVersionString: "1.0"
-        CFBundleVersion: "3"
+        CFBundleVersion: "4"
         UILaunchScreen:
           UIColorName: LaunchBackground
         NSCameraUsageDescription: Take photos to share with the group.

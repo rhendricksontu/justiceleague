@@ -923,6 +923,8 @@ struct ChatView: View {
     // How far the message stack is dragged left to reveal per-message timestamps.
     @State private var revealOffset: CGFloat = 0
     @State private var pickedItems: [PhotosPickerItem] = []
+    @State private var preparingVideo = false
+    @State private var tooBig: String?
     @State private var showPhotoPicker = false
     @State private var showCamera = false
     @State private var showFiles = false
@@ -1032,6 +1034,21 @@ struct ChatView: View {
             }
             .sheet(isPresented: $showArchive) {
                 ChatArchiveView(messages: model.messages).flyUpSheet()
+            }
+            .alert("Too large to send", isPresented: Binding(get: { tooBig != nil }, set: { if !$0 { tooBig = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(tooBig ?? "") }
+            .overlay(alignment: .top) {
+                if preparingVideo {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Preparing video").font(Theme.label(14, weight: .semibold))
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
             }
             .alert("Message reported", isPresented: $showReportConfirm) {
                 Button("OK", role: .cancel) {}
@@ -1519,11 +1536,8 @@ struct ChatView: View {
                 await sendAttachment(AttachmentPrep.gif(data))
             }
         } else if types.contains(where: { $0.conforms(to: .movie) }) {
-            if let movie = try? await item.loadTransferable(type: MovieFile.self),
-               let data = try? Data(contentsOf: movie.url) {
-                let ext = movie.url.pathExtension.isEmpty ? "mov" : movie.url.pathExtension
-                let mime = UTType(filenameExtension: ext)?.preferredMIMEType ?? "video/quicktime"
-                await sendAttachment(AttachmentPrep.video(data, ext: ext, mime: mime))
+            if let movie = try? await item.loadTransferable(type: MovieFile.self) {
+                await sendVideo(movie.url)
                 try? FileManager.default.removeItem(at: movie.url)
             }
         } else if let data = try? await item.loadTransferable(type: Data.self) {
@@ -1538,11 +1552,7 @@ struct ChatView: View {
         case .photo(let image):
             await sendAttachment(AttachmentPrep.image(from: image))
         case .video(let url):
-            if let data = try? Data(contentsOf: url) {
-                let ext = url.pathExtension.isEmpty ? "mov" : url.pathExtension
-                let mime = UTType(filenameExtension: ext)?.preferredMIMEType ?? "video/quicktime"
-                await sendAttachment(AttachmentPrep.video(data, ext: ext, mime: mime))
-            }
+            await sendVideo(url)
         case .cancelled:
             break
         }
@@ -1551,14 +1561,33 @@ struct ChatView: View {
     private func handleFile(_ url: URL) async {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url) else { return }
         let ext = url.pathExtension
         let mime = UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream"
+        if mime.hasPrefix("video/") { await sendVideo(url); return }
+        guard let data = try? Data(contentsOf: url) else { return }
         await sendAttachment(AttachmentPrep.file(data, name: url.lastPathComponent, ext: ext, mime: mime))
+    }
+
+    // Videos are shrunk before upload: phone videos are often hundreds of MB, far
+    // past what storage accepts, and smaller files play sooner for everyone.
+    private func sendVideo(_ url: URL) async {
+        withAnimation { preparingVideo = true }
+        let out = await VideoPrep.compress(url)
+        withAnimation { preparingVideo = false }
+        guard let out, let data = try? Data(contentsOf: out) else {
+            tooBig = "That video is too long to send. Try trimming it to a shorter clip."
+            return
+        }
+        try? FileManager.default.removeItem(at: out)
+        await sendAttachment(AttachmentPrep.video(data, ext: "mp4", mime: "video/mp4"))
     }
 
     private func sendAttachment(_ att: OutgoingAttachment?) async {
         guard let att, let m = app.currentMember else { return }
+        guard att.data.count <= VideoPrep.maxBytes else {
+            tooBig = "Files can be up to 45 MB. Try a smaller one."
+            return
+        }
         let caption = draft; draft = ""
         model.sendAttachment(att, caption: caption, from: m)
     }
@@ -3180,6 +3209,31 @@ enum AttachmentPrep {
         let s = (kind == .image || kind == .gif) ? ImageMeta.pixelSize(data) : nil
         return OutgoingAttachment(data: data, kind: kind, ext: safeExt, mime: mime,
                                   name: kind == .file ? name : nil, width: s?.w, height: s?.h)
+    }
+}
+
+enum VideoPrep {
+    // Storage rejects files over 50 MB; leave headroom.
+    static let maxBytes = 45 * 1024 * 1024
+
+    // Re-encode to 720p MP4, then to medium quality if that's still too big.
+    // Returns nil when even the smaller version is over the limit.
+    nonisolated static func compress(_ url: URL) async -> URL? {
+        for preset in [AVAssetExportPreset1280x720, AVAssetExportPresetMediumQuality] {
+            let out = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4")
+            guard let session = AVAssetExportSession(asset: AVURLAsset(url: url), presetName: preset) else { continue }
+            session.outputURL = out
+            session.outputFileType = .mp4
+            session.shouldOptimizeForNetworkUse = true
+            await session.export()
+            guard session.status == .completed,
+                  let size = (try? FileManager.default.attributesOfItem(atPath: out.path)[.size] as? Int) else {
+                try? FileManager.default.removeItem(at: out); continue
+            }
+            if size <= maxBytes { return out }
+            try? FileManager.default.removeItem(at: out)
+        }
+        return nil
     }
 }
 

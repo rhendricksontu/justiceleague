@@ -68,7 +68,8 @@ struct TripDetailsPanel: View {
         }
         #if DEBUG
         .task {   // Dev shortcuts: TRIP_ADD=<flight|lodging|reservation|other|cost|packing> opens that editor.
-            if let k = ProcessInfo.processInfo.environment["TRIP_ADD"] {
+            if !TripItemEditor.tripAddFired, let k = ProcessInfo.processInfo.environment["TRIP_ADD"] {
+                TripItemEditor.tripAddFired = true
                 try? await Task.sleep(for: .milliseconds(900))
                 if k == "cost" { costEditor = CostTarget(expense: nil) }
                 else if k == "packing" { showChecklist = true }
@@ -86,7 +87,7 @@ struct TripDetailsPanel: View {
         }
         #endif
         .sheet(item: $editor) { t in
-            TripItemEditor(event: event, kind: t.kind, item: t.item) { Task { await model.load() } }
+            TripItemEditor(event: event, kind: t.kind, item: t.item, people: model.activeMembers) { Task { await model.load() } }
                 .flyUpSheet()
         }
         .sheet(item: $costEditor) { t in
