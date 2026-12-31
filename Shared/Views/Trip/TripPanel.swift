@@ -86,15 +86,15 @@ struct TripDetailsPanel: View {
             }
         }
         #endif
-        .sheet(item: $editor) { t in
+        .screenSheet(item: $editor) { t in
             TripItemEditor(event: event, kind: t.kind, item: t.item, people: model.activeMembers) { Task { await model.load() } }
                 .flyUpSheet()
         }
-        .sheet(item: $costEditor) { t in
+        .screenSheet(item: $costEditor) { t in
             TripCostEditor(model: model, event: event, expense: t.expense) { Task { await model.load() } }
                 .flyUpSheet()
         }
-        .sheet(item: Binding(get: { detailItem.map { IDBox(id: $0) } }, set: { detailItem = $0?.id })) { box in
+        .screenSheet(item: Binding(get: { detailItem.map { IDBox(id: $0) } }, set: { detailItem = $0?.id })) { box in
             itemSheet(box.id)
         }
         .alert("Delete this?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }),

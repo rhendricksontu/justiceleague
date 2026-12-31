@@ -321,8 +321,7 @@ struct CalendarView: View {
     @State private var monthAnchor = CalFmt.central.date(from: CalFmt.central.dateComponents([.year, .month], from: Date())) ?? Date()
     @State private var selectedDay = Calendar(identifier: .gregorian).startOfDay(for: Date())
     @State private var showCreate = false
-    @State private var editing: CalEvent?
-    @State private var editingOcc: Occurrence?   // the date being edited, for its notes
+    @State private var editing: Occurrence?   // carries the date, so its notes always load
     @State private var detail: Occurrence?
 
     // Current month defaults to today (past events stay hidden), but extends back
@@ -494,13 +493,13 @@ struct CalendarView: View {
                 selectedDay = Calendar(identifier: .gregorian).startOfDay(for: Date())
             }
             .sheet(isPresented: $showCreate) { EventEditView(model: model, editing: nil, initialDay: selectedDay).flyUpSheet() }
-            .sheet(item: $editing, onDismiss: { editingOcc = nil }) { ev in
-                EventEditView(model: model, editing: ev, occ: editingOcc).flyUpSheet()
+            .sheet(item: $editing) { occ in
+                EventEditView(model: model, editing: occ.event, occ: occ).flyUpSheet()
             }
             .sheet(item: $detail) { occ in
                 EventDetailView(occ: occ, model: model,
                                 canManage: occ.event.createdBy == app.currentMember?.id || app.currentMember?.isAdmin == true,
-                                onEdit: { detail = nil; editingOcc = occ; editing = occ.event })
+                                onEdit: { detail = nil; editing = occ })
                     .flyUpSheet()
             }
         }
@@ -836,6 +835,7 @@ struct EventDetailView: View {
             .toolbar {
                 ToolbarItem(placement: .principal) { StencilTitle("Special Event", size: 20) }
             }
+            .hostsSheets()   // for the plans, costs and sign-ups panels
             .confirmationDialog("Delete event?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 if occ.event.recurrence != .none {
                     Button("Delete This Event Only", role: .destructive) {
@@ -954,13 +954,13 @@ struct EventSignupsPanel: View {
             }
         }
         #endif
-        .sheet(item: $openSignup) { s in
+        .screenSheet(item: $openSignup) { s in
             NavigationStack {
                 SignupDetailView(sheet: s, onChanged: { Task { await load() } })
             }
             .flyUpSheet()
         }
-        .sheet(isPresented: $addingSignup) {
+        .screenSheet(isPresented: $addingSignup) {
             SignupEditorSheet(sheet: nil, linkTo: occ) { Task { await load() } }
                 .flyUpSheet()
         }
@@ -1102,6 +1102,7 @@ struct EventEditView: View {
                 }
             }
             .interactiveDismissDisabled(working)
+            .hostsSheets()   // for the plans and sign-ups step
             .formKeyboardBar($focus, order: fieldOrder)
             .onAppear(perform: prime)
             .task {   // A new event starts with the keyboard on the title.

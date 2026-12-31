@@ -288,7 +288,7 @@ final class AppState {
     }
 
     private func callLogin(phone: String) async throws -> LoginResponse {
-        var req = URLRequest(url: Config.supabaseURL.appendingPathComponent("functions/v1/login"))
+        var req = URLRequest(url: SupabaseManager.baseURL.appendingPathComponent("functions/v1/login"))
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(Config.supabaseAnonKey, forHTTPHeaderField: "apikey")
