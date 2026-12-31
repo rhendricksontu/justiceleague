@@ -94,7 +94,7 @@ struct TripCostsPanel: View {
             venmoPending = nil
             Task { try? await Task.sleep(for: .milliseconds(450)); confirmTransfer = t }
         }
-        .sheet(isPresented: $showProfile) { EditProfileView().flyUpSheet() }
+        .screenSheet(isPresented: $showProfile) { EditProfileView().flyUpSheet() }
         .alert("Undo this payment?", isPresented: Binding(get: { confirmUndo != nil }, set: { if !$0 { confirmUndo = nil } }),
                presenting: confirmUndo) { p in
             Button("Undo", role: .destructive) { Task { try? await TripService.deletePayment(p.id); await model.load() } }

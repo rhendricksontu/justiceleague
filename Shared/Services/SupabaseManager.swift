@@ -21,9 +21,20 @@ func fetchAllPages<T: Decodable>(pageSize: Int = 1000,
 // Shared Supabase client. A custom decoder handles both plain DATE columns
 // ("2026-07-05") and full timestamptz values coming back from Postgres.
 enum SupabaseManager {
+    // Where the app talks to. UI tests point debug builds at a local stand-in
+    // (UITests/fake_server.py) with FAKE_SERVER_PORT, so they never touch real data.
+    static let baseURL: URL = {
+        #if DEBUG
+        if let port = ProcessInfo.processInfo.environment["FAKE_SERVER_PORT"].flatMap(Int.init) {
+            return URL(string: "http://127.0.0.1:\(port)")!
+        }
+        #endif
+        return Config.supabaseURL
+    }()
+
     static let client: SupabaseClient = {
         SupabaseClient(
-            supabaseURL: Config.supabaseURL,
+            supabaseURL: baseURL,
             supabaseKey: Config.supabaseAnonKey,
             options: SupabaseClientOptions(
                 db: SupabaseClientOptions.DatabaseOptions(

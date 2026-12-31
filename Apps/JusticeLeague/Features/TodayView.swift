@@ -70,6 +70,7 @@ struct TodayView: View {
                 model.stopRealtime()
                 selectedDay = CalFmt.central.startOfDay(for: Date())
             }
+            .hostsSheets()   // for the memo that comes before posting or answering
             .sheet(isPresented: $showEditQuestion) {
                 if let m = member, let q = model.question {
                     EditQuestionView(model: model, member: m,
@@ -308,7 +309,7 @@ struct PostQuestionForm: View {
                 .opacity(prompt.trimmed.isEmpty || answer.trimmed.isEmpty ? 0.5 : 1)
             }
         }
-        .sheet(isPresented: $showMemoGate) {
+        .screenSheet(isPresented: $showMemoGate) {
             ArmyMemoComposerSheet(day: model.day, editor: member,
                                   gateMessage: "File your League Memo before you post today's trivia.",
                                   onSubmitted: { postQuestion() })
@@ -483,7 +484,7 @@ struct AnswerForm: View {
                 .opacity(answer.trimmed.isEmpty ? 0.5 : 1)
             }
         }
-        .sheet(isPresented: $showMemoGate) {
+        .screenSheet(isPresented: $showMemoGate) {
             ArmyMemoComposerSheet(day: model.day, editor: member,
                                   gateMessage: "File your League Memo before you lock in today's trivia answer.",
                                   onSubmitted: { submitAnswer() })

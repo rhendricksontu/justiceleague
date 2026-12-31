@@ -12,9 +12,6 @@ struct MainTabView: View {
     @ObservedObject private var pushRouter = PushRouter.shared
 
     @StateObject private var keyboard = KeyboardWatcher()
-    // Measured height of the floating tab bar (plus Now Playing bar, when shown).
-    @State private var barHeight: CGFloat = 0
-    private var barInset: CGFloat { keyboard.isVisible ? 0 : barHeight }
 
     // Tab order for the custom bar. Tags are unchanged from the old system tab bar so
     // badge/read logic, push routes and START_TAB keep working.
@@ -78,34 +75,28 @@ struct MainTabView: View {
                      onOpenRecipe: { recipeId in selection = 8; pendingRecipe = recipeId },   // Better Half only
                      onOpenSignup: { sheetId in selection = 9; pendingSignup = sheetId })
                 .tag(4)
-                .environment(\.tabBarHeight, barInset)
                 .toolbar(.hidden, for: .tabBar)
 
             MemoView()
                 .tag(2)
-                .environment(\.tabBarHeight, barInset)
                 .toolbar(.hidden, for: .tabBar)
 
             BibleView()
                 .tag(7)
-                .environment(\.tabBarHeight, barInset)
                 .toolbar(.hidden, for: .tabBar)
 
             #if JUSTICE_LEAGUE
             TodayView()
                 .tag(0)
-                .environment(\.tabBarHeight, barInset)
                 .toolbar(.hidden, for: .tabBar)
 
             TabView(selection: innerSelection) {
                 SportsView()
                     .tag(6)
-                    .environment(\.tabBarHeight, barInset)
                     .toolbar(.hidden, for: .tabBar)
 
                 CalendarView(openEvent: $pendingOpsEvent)
                     .tag(5)
-                    .environment(\.tabBarHeight, barInset)
                     .toolbar(.hidden, for: .tabBar)
             }
             .tag(Self.groupSlot)
@@ -113,19 +104,16 @@ struct MainTabView: View {
             #else
             CalendarView(openEvent: $pendingOpsEvent)
                 .tag(5)
-                .environment(\.tabBarHeight, barInset)
                 .toolbar(.hidden, for: .tabBar)
 
             TabView(selection: innerSelection) {
                 SignupsView(openSheet: $pendingSignup,
                             onOpenEvent: { eventId in selection = 5; pendingOpsEvent = eventId })
                     .tag(9)
-                    .environment(\.tabBarHeight, barInset)
                     .toolbar(.hidden, for: .tabBar)
 
                 KitchenView(openRecipe: $pendingRecipe)
                     .tag(8)
-                    .environment(\.tabBarHeight, barInset)
                     .toolbar(.hidden, for: .tabBar)
             }
             .tag(Self.groupSlot)
@@ -137,13 +125,17 @@ struct MainTabView: View {
         }
         // The bar floats over the tabs; each tab reserves its measured height as
         // bottom safe area via `.reservesTabBar()` (see below).
+        .onChange(of: keyboard.isVisible) { _, up in TabBarMetrics.shared.keyboardUp = up }
         .overlay(alignment: .bottom) {
             if !keyboard.isVisible {
                 VStack(spacing: 8) {
+                    #if !JUSTICE_LEAGUE
+                    AddPhotoPrompt()         // until she has a photo or closes it
+                    #endif
                     NowPlayingBar()          // Bible Recap podcast, while one is loaded
                     AppTabBar(items: tabItems, selection: $selection)
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { TabBarMetrics.shared.barHeight = $0 }
             }
         }
         .sheet(isPresented: Binding(get: { RecapAudioPlayer.shared.showPlayer },
@@ -304,18 +296,23 @@ struct ProfileView: View {
                     if let m = app.currentMember {
                         FieldPanel {
                             HStack(spacing: 14) {
+                                #if JUSTICE_LEAGUE
                                 LabeledAvatar(avatarId: m.avatar, size: 64, nameSize: 12, memberId: m.id)
+                                #else
+                                ProfilePhotoButton()
+                                #endif
                                 VStack(alignment: .leading, spacing: 6) {
                                     StencilTitle(m.displayName, size: 20, solid: true)
                                     Text(PhoneUtil.pretty(m.phone))
                                         .font(Theme.label(15))
                                         .foregroundStyle(.black)
                                     if m.isAdmin || m.isTriviaMaster || m.isBookie {
-                                        HStack(spacing: 8) {
+                                        HStack(spacing: 5) {
                                             if m.isAdmin { RoleTag(text: "ADMIN") }
                                             if m.isTriviaMaster { RoleTag(text: "TRIVIA") }
                                             if m.isBookie { RoleTag(text: "BOOKIE") }
                                         }
+                                        .lineLimit(1).minimumScaleFactor(0.6)
                                         .padding(.top, 2)
                                     }
                                 }
@@ -617,18 +614,26 @@ struct RoleTag: View {
     }
 }
 
-// Height of the floating AppTabBar, passed down to every tab. A safe area inset on
-// the TabView (or on a tab's root) does not pass into a NavigationStack on iOS 27,
+// Height of the floating AppTabBar, which every tab leaves room for. A safe area inset
+// on the TabView (or on a tab's root) does not pass into a NavigationStack on iOS 27,
 // so each tab reserves the room inside its stack with `.reservesTabBar()`.
-extension EnvironmentValues {
-    @Entry var tabBarHeight: CGFloat = 0
+//
+// Kept in a shared object, NOT in the environment: this changes whenever the keyboard
+// opens or closes, and an environment change reaches every open sheet, where iOS
+// rebuilds a sheet that sits on another sheet. That wiped half-filled forms.
+@MainActor
+@Observable
+final class TabBarMetrics {
+    static let shared = TabBarMetrics()
+    var barHeight: CGFloat = 0
+    var keyboardUp = false
+    var inset: CGFloat { keyboardUp ? 0 : barHeight }
 }
 
 private struct TabBarInset: ViewModifier {
-    @Environment(\.tabBarHeight) private var height
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom, spacing: 0) {
-            Color.clear.frame(height: height).allowsHitTesting(false)
+            Color.clear.frame(height: TabBarMetrics.shared.inset).allowsHitTesting(false)
         }
     }
 }

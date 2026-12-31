@@ -299,16 +299,16 @@ struct PickemSection: View {
         }
         .task { await model.watchInserts() }
         .task { await model.watchUpdates() }
-        .sheet(isPresented: $showCreate) {
+        .screenSheet(isPresented: $showCreate) {
             CreateMatchupView(model: model).flyUpSheet()
         }
-        .sheet(item: $editTarget) { m in
+        .screenSheet(item: $editTarget) { m in
             CreateMatchupView(model: model, editing: m).flyUpSheet()
         }
-        .sheet(item: $resolveTarget) { m in
+        .screenSheet(item: $resolveTarget) { m in
             ResolveMatchupView(model: model, matchup: m).flyUpSheet()
         }
-        .sheet(isPresented: $showUnpicked) {
+        .screenSheet(isPresented: $showUnpicked) {
             UnpickedGamesSheet(model: model, matchups: bets).flyUpSheet()
         }
         .confirmationDialog("Notify those who are missing picks?", isPresented: $confirmNotify, titleVisibility: .visible) {
@@ -398,7 +398,7 @@ struct MatchupCard: View {
                 }
             }
         }
-        .sheet(isPresented: $showMissing) {
+        .screenSheet(isPresented: $showMissing) {
             MissingPicksSheet(model: model, matchup: m).flyUpSheet()
         }
     }

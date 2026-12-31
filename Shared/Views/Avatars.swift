@@ -237,30 +237,104 @@ final class ProfilePhotoCache {
     }
 }
 
-// Edit Profile row for choosing a real profile photo (Better Half). The photo is
-// center-cropped to a square, scaled down and uploaded as a JPEG.
-@MainActor
+// Edit Profile row for choosing a real profile photo (Better Half).
 struct ProfilePhotoPickerRow: View {
+    @Environment(AppState.self) private var app
+
+    var body: some View {
+        let avatarId = app.currentMember?.avatar, memberId = app.currentMember?.id
+        ProfilePhotoPicker { working, failed in
+            PhotoRowLabel(avatarId: avatarId, memberId: memberId,
+                          title: avatarId == nil ? "Add a Photo" : "Change Photo",
+                          subtitle: failed ? "Couldn't upload. Try again." : "Choose a photo from your library",
+                          failed: failed, working: working)
+        }
+    }
+}
+
+// The member's own picture on the profile page: tap it to add or change the photo.
+struct ProfilePhotoButton: View {
+    @Environment(AppState.self) private var app
+
+    var body: some View {
+        let avatarId = app.currentMember?.avatar, memberId = app.currentMember?.id
+        let action = avatarId == nil ? "Add a Photo" : "Change Photo"
+        ProfilePhotoPicker { working, failed in
+            VStack(spacing: 5) {
+                ZStack {
+                    AvatarBadge(avatar: Avatars.find(avatarId), size: 64, memberId: memberId)
+                    if working { ProgressView().tint(Theme.accent) }
+                }
+                Text(failed ? "Try Again" : action)
+                    .font(Theme.label(12, weight: .semibold))
+                    .foregroundStyle(failed ? Theme.warning : Theme.accent)
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(action)
+    }
+}
+
+#if !JUSTICE_LEAGUE
+// Shown above the tab bar until the member adds a photo or closes it (once, for good).
+struct AddPhotoPrompt: View {
+    @Environment(AppState.self) private var app
+    @AppStorage("addPhotoPromptClosed") private var closed = false
+
+    var body: some View {
+        if !closed, let me = app.currentMember, me.avatar == nil {
+            HStack(spacing: 12) {
+                ProfilePhotoPicker { working, failed in
+                    HStack(spacing: 12) {
+                        Group {
+                            if working { ProgressView().tint(Theme.accent) }
+                            else { Image(systemName: "person.crop.circle.badge.plus").font(.system(size: 24)).foregroundStyle(Theme.accent) }
+                        }
+                        .frame(width: 32)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Add your photo").font(Theme.label(15, weight: .bold)).foregroundStyle(Theme.ink)
+                            Text(failed ? "Couldn't upload. Try again." : "So everyone can see who's who")
+                                .font(Theme.label(13)).foregroundStyle(failed ? Theme.warning : Theme.textDim)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                Button { withAnimation(.snappy(duration: 0.25)) { closed = true } } label: {
+                    Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.textDim)
+                        .frame(width: 36, height: 36).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Close photo reminder")
+            }
+            .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 8)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.line))
+            .shadow(color: Theme.ink.opacity(0.12), radius: 8, y: 2)
+            .padding(.horizontal, 14)
+        }
+    }
+}
+#endif
+
+// Picks a photo from the library, center-crops it to a square, scales it down, uploads
+// it as a JPEG and makes it the member's picture. The label gets (working, failed).
+@MainActor
+struct ProfilePhotoPicker<Label: View>: View {
+    @ViewBuilder let label: (Bool, Bool) -> Label
     @Environment(AppState.self) private var app
     @State private var item: PhotosPickerItem?
     @State private var working = false
     @State private var failed = false
 
     var body: some View {
-        let avatarId = app.currentMember?.avatar
-        let memberId = app.currentMember?.id
-        let title = avatarId == nil ? "Add a Photo" : "Change Photo"
-        let subtitle = failed ? "Couldn't upload. Try again." : "Choose a photo from your library"
-        let isFailed = failed, isWorking = working
-        PhotosPicker(selection: $item, matching: .images) {
-            PhotoRowLabel(avatarId: avatarId, memberId: memberId, title: title,
-                          subtitle: subtitle, failed: isFailed, working: isWorking)
-        }
-        .disabled(working)
-        .onChange(of: item) { _, newItem in
-            guard let newItem else { return }
-            Task { await upload(newItem) }
-        }
+        let content = label(working, failed)
+        PhotosPicker(selection: $item, matching: .images) { content }
+            .buttonStyle(.plain)
+            .disabled(working)
+            .onChange(of: item) { _, newItem in
+                guard let newItem else { return }
+                Task { await upload(newItem) }
+            }
     }
 
     private func upload(_ item: PhotosPickerItem) async {
@@ -269,7 +343,7 @@ struct ProfilePhotoPickerRow: View {
         defer { working = false; self.item = nil }
         guard let data = try? await item.loadTransferable(type: Data.self),
               let img = UIImage(data: data),
-              let square = Self.squareThumbnail(img, side: 600),
+              let square = squareThumbnail(img, side: 600),
               let jpeg = square.jpegData(compressionQuality: 0.82) else { failed = true; return }
         do {
             let path = try await GroupService.uploadProfilePhoto(jpeg, memberId: me.id)
@@ -280,7 +354,7 @@ struct ProfilePhotoPickerRow: View {
         }
     }
 
-    static func squareThumbnail(_ image: UIImage, side: CGFloat) -> UIImage? {
+    private func squareThumbnail(_ image: UIImage, side: CGFloat) -> UIImage? {
         let w = image.size.width, h = image.size.height
         guard w > 0, h > 0 else { return nil }
         let scale = side / min(w, h)

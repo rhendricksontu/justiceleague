@@ -15,6 +15,7 @@ struct SportsView: View {
                 }
             }
             .reservesTabBar()
+            .hostsSheets()   // for the Pick 'Em board's forms
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 BareToolbarItem(.topBarLeading) { ProfileAvatarButton() }
