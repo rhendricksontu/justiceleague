@@ -25,7 +25,7 @@ targets:
       path: Apps/JusticeLeague/Info.plist
       properties:
         CFBundleDisplayName: Justice League
-        CFBundleShortVersionString: "1.13"
+        CFBundleShortVersionString: "1.14"
         CFBundleVersion: "40"
         UIAppFonts:
           - Anton-Regular.ttf
@@ -81,7 +81,7 @@ targets:
       path: Apps/BetterHalf/Info.plist
       properties:
         CFBundleDisplayName: Better Half
-        CFBundleShortVersionString: "1.0"
+        CFBundleShortVersionString: "1.1"
         CFBundleVersion: "5"
         UILaunchScreen:
           UIColorName: LaunchBackground
