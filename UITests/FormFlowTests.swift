@@ -388,6 +388,37 @@ final class FormFlowTests: XCTestCase {
         XCTAssertTrue((0...60).contains(gap), "gap above keyboard is \(gap)")
     }
 
+    // A long message wraps inside the box: the page must never get wider than the screen.
+    private func chatWraps(_ long: String) async throws {
+        app.launchEnvironment["START_TAB"] = "4"; app.launch()
+        XCTAssertTrue(app.buttons["Your profile"].firstMatch.waitForExistence(timeout: 15)); sleep(2)
+        let box = try XCTUnwrap(app.textViews.allElementsBoundByIndex.last { $0.isHittable }, "no chat box")
+        let empty = box.frame, screen = app.frame
+        box.tap(); app.typeText("Hi"); sleep(1)
+        let short = box.frame
+        app.typeText(long); sleep(1); keepShot()
+        let full = box.frame
+        XCTAssertEqual(full.minX, empty.minX, accuracy: 1, "box moved sideways")
+        XCTAssertEqual(full.width, short.width, accuracy: 1, "box got wider")
+        XCTAssertLessThan(full.maxX, screen.maxX - 30, "no room left for the send button")
+        XCTAssertGreaterThan(full.height, short.height + 15, "box did not grow to a second line")
+        XCTAssertLessThan(full.height, 150, "box stops growing at five lines")
+        let send = app.buttons.matching(NSPredicate(format: "label IN {'Arrow Up Circle', 'arrow.up.circle.fill', 'Send'}")).firstMatch
+        XCTAssertTrue(send.exists && send.isHittable, "send button reachable"); send.tap()
+        let msg = try await waitForRow("messages") { ($0["body"] as? String ?? "").hasPrefix("Hi") }
+        XCTAssertEqual(msg["body"] as? String, "Hi" + long)
+        sleep(2); keepShot()
+        XCTAssertEqual(box.frame.width, empty.width, accuracy: 1); XCTAssertEqual(box.frame.height, empty.height, accuracy: 1)
+    }
+
+    func testChatLongMessageWraps() async throws {
+        try await chatWraps(" everyone, just checking who can make it on Saturday morning, and whether anybody has a truck we could borrow to move the tables over. We also need two more people to help set up early and one to bring coffee for the whole group.")
+    }
+
+    func testChatLongLinkWraps() async throws {
+        try await chatWraps(" https://example.com/" + String(repeating: "averylongpathwithnospaces", count: 4))
+    }
+
     // Justice League only: run with APP_BUNDLE=com.justiceleagueok.app.
     private func needsJusticeLeague() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["APP_BUNDLE"] == "com.justiceleagueok.app")
