@@ -3010,6 +3010,12 @@ struct ComposeTextView: UIViewRepresentable {
         }
     }
 
+    // Always take the width on offer. Without this, a text view that doesn't scroll asks
+    // to be as wide as its text on one line, which pushed the whole chat off the screen.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: PasteHandlingTextView, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 200, height: proposal.height ?? height)
+    }
+
     fileprivate func recalcHeight(_ view: UITextView) {
         let w = view.bounds.width
         guard w > 0 else { return }
